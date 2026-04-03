@@ -82,7 +82,7 @@
 
 计划:
 - [x] 04-01-PLAN.md — 游戏协议与数学基础（定点数模块 + 类型定义 + 配置 + InputManager + WebSocket send）
-- [ ] 04-02-PLAN.md — 服务端帧同步引擎（GameSession 15fps 帧循环 + GameManager + 消息路由 + 开始游戏 API）
+- [x] 04-02-PLAN.md — 服务端帧同步引擎（GameSession 15fps 帧循环 + GameManager + 消息路由 + 开始游戏 API）
 - [x] 04-03-PLAN.md — 客户端游戏逻辑引擎（PlayerEntity FSM + CombatSystem + CollisionSystem + FrameSyncManager + GameWorld）
 - [x] 04-04-PLAN.md — 战斗 UI 操作层（VirtualJoystick + ActionButton + HPBar + DamageNumber + HUDController）
 - [ ] 04-05-PLAN.md — 游戏流程集成与结算（BattleController + CountdownOverlay + DeathOverlay + ResultPanel + 房间开始游戏）
