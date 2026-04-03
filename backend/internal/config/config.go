@@ -19,14 +19,14 @@ type Config struct {
 
 func Load() *Config {
 	return &Config{
-		DBHost:     getEnv("DB_HOST", "localhost"),
+		DBHost:     getEnv("DB_HOST", "prod-2g7hirs35f17b2dc"),
 		DBPort:     getEnv("DB_PORT", "3306"),
 		DBUser:     getEnv("DB_USER", "root"),
-		DBPassword: getEnv("DB_PASSWORD", ""),
+		DBPassword: getEnv("DB_PASSWORD", "rhAR2ddT"),
 		DBName:     getEnv("DB_NAME", "wechat_db"),
 		JWTSecret:  getEnv("JWT_SECRET", "your-secret-key"),
 		ServerPort: getEnv("SERVER_PORT", "8080"),
-		WeChatAppID: getEnv("WECHAT_APP_ID", ""),
+		WeChatAppID: getEnv("WECHAT_APP_ID", "wxc85d07ba364deca1"),
 		WeChatAppSecret: getEnv("WECHAT_APP_SECRET", ""),
 	}
 }

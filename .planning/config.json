@@ -11,7 +11,8 @@
     "autoResearch": true,
     "parallelAgents": 4,
     "qualityProfile": "balanced",
-    "validationStrictness": "medium"
+    "validationStrictness": "medium",
+    "_auto_chain_active": false
   },
   "requirements": {
     "mustHave": [
