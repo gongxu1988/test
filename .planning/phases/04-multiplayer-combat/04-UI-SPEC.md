@@ -46,24 +46,25 @@ Declared values (must be multiples of 4):
 Exceptions:
 - 虚拟摇杆触控区域：120px 直径（外圈）、48px 直径（摇杆头）
 - 动作按钮触控热区：72px × 72px（含 4px 透明扩展边距，可视区域 64px）
-- 安全区底部预留：34px（iPhone X 系列 Home Indicator）
+- 安全区底部预留：34px — 平台系统约束值（iPhone X 系列 Home Indicator），非设计 token
 
 ---
 
 ## Typography
 
-游戏场景中所有文本通过 Cocos Creator Label 组件渲染。
+游戏场景中所有文本通过 Cocos Creator Label 组件渲染。限定 4 个字号、2 个字重。
 
 | Role | Size | Weight | Line Height | Usage |
 |------|------|--------|-------------|-------|
 | Display | 72px | Bold (700) | 1.0 | 倒计时数字（3-2-1-GO） |
 | Heading | 36px | Bold (700) | 1.2 | 结算画面标题（"胜利！"/"失败"） |
-| Body | 20px | Regular (400) | 1.5 | 结算统计文本、玩家昵称 |
-| HUD | 28px | Semibold (600) | 1.0 | 计时器、HP 数值、战斗提示 |
+| HUD | 28px | Bold (700) | 1.0 | 计时器、HP 数值、战斗提示 |
+| Body | 20px | Regular (400) | 1.5 | 结算统计文本、玩家昵称、浮动伤害数字、击杀提示、观战 mini-bar |
 
-额外战斗文本：
-- 浮动伤害数字：24px, Bold, 无行高要求（tween 动画驱动位移 + 透明度衰减）
-- 击杀提示：20px, Semibold, 屏幕中上方横幅
+合并说明：
+- 浮动伤害数字：使用 Body (20px) Bold，tween 动画驱动位移 + 透明度衰减
+- 击杀提示：使用 Body (20px) Bold，屏幕中上方横幅
+- 观战 mini-bar：使用 Body (20px) Regular，屏幕顶部
 
 ---
 
@@ -134,7 +135,7 @@ Accent reserved for:
 | Fill color (15-30%) | `#FAAD14` | `#FAAD14` |
 | Fill color (<15%) | `#FF6B6B` 闪烁 | `#FF6B6B` |
 | Background | `rgba(255,255,255,0.2)` | `rgba(255,255,255,0.15)` |
-| Label | HP 数值 (20px, 条内右侧) | 无 |
+| Label | HP 数值 (Body 20px Bold, 条内右侧) | 无 |
 | Animation | tween 平滑减少, 0.3s | tween 平滑减少, 0.2s |
 
 ### 3. VirtualJoystick（虚拟摇杆）
@@ -170,14 +171,16 @@ Accent reserved for:
 - 冷却态：灰色蒙版覆盖，顺时针扫描动画
 - 按压反馈：与 Phase 3 一致的 tween 缩放 (0.08s)
 
+新手引导：首次进入战斗时，动作按钮上方显示一次性文字标签（Attack→"攻击", Dodge→"闪避", Block→"格挡"），Body 20px Regular `#FFFFFF`，3 秒后自动淡出。后续进入不再显示。
+
 ### 5. CountdownOverlay（倒计时遮罩）
 
 | State | Display | Animation |
 |-------|---------|-----------|
-| "3" | 72px Bold 白色, 屏幕正中 | scale 1.5→1.0 + opacity 0→255, 0.3s quadOut |
+| "3" | Display 72px Bold 白色, 屏幕正中 | scale 1.5→1.0 + opacity 0→255, 0.3s quadOut |
 | "2" | 同上 | 同上 |
 | "1" | 同上 | 同上 |
-| "开始!" | 72px Bold `#4ECDC4`, 屏幕正中 | scale 2.0→1.0 + 停留 0.5s + opacity→0, 总计 0.8s |
+| "开始!" | Display 72px Bold `#4ECDC4`, 屏幕正中 | scale 2.0→1.0 + 停留 0.5s + opacity→0, 总计 0.8s |
 
 背景遮罩：`rgba(0,0,0,0.4)`, 在 "开始!" 后 fade out 0.3s。
 
@@ -185,8 +188,8 @@ Accent reserved for:
 
 | Property | Value |
 |----------|-------|
-| Font size | 24px |
-| Weight | Bold |
+| Font size | Body 20px |
+| Weight | Bold (700) |
 | Color (normal) | `#FF4757` |
 | Color (critical/parry) | `#FAAD14` |
 | Color (block reduced) | `#999999` |
@@ -198,10 +201,10 @@ Accent reserved for:
 | Property | Value |
 |----------|-------|
 | Background | `rgba(0,0,0,0.5)` 渐入 0.5s |
-| Title | "你已阵亡", 36px Bold, `#FF4757` |
-| Subtitle | "观战中...", 20px Regular, `#999999` |
+| Title | "你已阵亡", Heading 36px Bold, `#FF4757` |
+| Subtitle | "观战中...", Body 20px Regular, `#999999` |
 | Layout | 屏幕中央, title + subtitle 间距 md(16) |
-| Duration | 显示 2s 后自动淡出至 mini 提示条（屏幕顶部, "观战中", 16px, `#999999`） |
+| Duration | 显示 2s 后自动淡出至 mini 提示条（屏幕顶部, "观战中", Body 20px Regular, `#999999`） |
 
 ### 8. ResultScreen（结算画面）
 
@@ -211,13 +214,13 @@ Accent reserved for:
 │           🏆 胜利！                   │
 │        (或 "失败" / "平局")           │
 │                                      │
-│  ┌──────────────────────────────┐    │
-│  │ 排名  玩家    伤害   存活时间  │    │
-│  │ #1    玩家1   1280   3:00    │    │
-│  │ #2    玩家2   960    2:15    │    │
-│  │ #3    玩家3   640    1:30    │    │
-│  │ #4    玩家4   320    0:45    │    │
-│  └──────────────────────────────┘    │
+│  ┌──────────────────────────────────┐│
+│  │ 排名  玩家    伤害   存活时间     ││
+│  │ #1    玩家1   1280   3:00       ││
+│  │ #2    玩家2   960    2:15       ││
+│  │ #3    玩家3   640    1:30       ││
+│  │ #4    玩家4   320    0:45       ││
+│  └──────────────────────────────────┘│
 │                                      │
 │          [ 返回大厅 ]                 │
 └──────────────────────────────────────┘
@@ -226,13 +229,13 @@ Accent reserved for:
 | Element | Style |
 |---------|-------|
 | Background | `#1A1A2E` 全屏, fade in 0.5s |
-| Title (胜利) | 36px Bold, `#4ECDC4`, scale 弹入动画 0→1.2→1.0 |
-| Title (失败) | 36px Bold, `#FF4757` |
-| Title (平局) | 36px Bold, `#FAAD14` |
+| Title (胜利) | Heading 36px Bold, `#4ECDC4`, scale 弹入动画 0→1.2→1.0 |
+| Title (失败) | Heading 36px Bold, `#FF4757` |
+| Title (平局) | Heading 36px Bold, `#FAAD14` |
 | Rankings table | 宽度 600px, 行高 48px, 背景 `rgba(255,255,255,0.05)` 交替 |
-| Rank column | 20px Semibold, #1=`#4ECDC4`, #2=`#FFFFFF`, #3/#4=`#999999` |
-| Stats text | 20px Regular, `#FFFFFF` |
-| CTA button | 宽度 280px, 高度 56px, 圆角 28px, 背景 `#4ECDC4`, 文字 `#1A1A2E` 20px Semibold |
+| Rank column | Body 20px Bold, #1=`#4ECDC4`, #2=`#FFFFFF`, #3/#4=`#999999` |
+| Stats text | Body 20px Regular, `#FFFFFF` |
+| CTA button | 宽度 280px, 高度 56px, 圆角 28px, 背景 `#4ECDC4`, 文字 `#1A1A2E` Body 20px Bold |
 | CTA animation | 延迟 1s 后 opacity 渐入 0.3s |
 
 ---
