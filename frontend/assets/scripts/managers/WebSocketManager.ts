@@ -1,5 +1,4 @@
 import { _decorator, Component, director } from 'cc';
-import { RoomEvent } from '../models/ApiTypes';
 const { ccclass } = _decorator;
 
 @ccclass('WebSocketManager')
@@ -45,7 +44,7 @@ export class WebSocketManager extends Component {
 
         this._ws.onmessage = (event: MessageEvent) => {
             try {
-                const data: RoomEvent = JSON.parse(event.data);
+                const data = JSON.parse(event.data);
                 this._dispatchEvent(data.type, data);
             } catch (e) {
                 console.error('WebSocket message parse error:', e);
@@ -57,6 +56,16 @@ export class WebSocketManager extends Component {
         };
 
         this._ws.onerror = () => {};
+    }
+
+    get isConnected(): boolean {
+        return this._ws !== null && this._ws.readyState === WebSocket.OPEN;
+    }
+
+    send(data: object): void {
+        if (this._ws && this._ws.readyState === WebSocket.OPEN) {
+            this._ws.send(JSON.stringify(data));
+        }
     }
 
     disconnect() {
@@ -84,7 +93,7 @@ export class WebSocketManager extends Component {
         }
     }
 
-    private _dispatchEvent(type: string, data: RoomEvent) {
+    private _dispatchEvent(type: string, data: any) {
         const callbacks = this._listeners.get(type);
         if (!callbacks) return;
         for (const cb of callbacks) {
