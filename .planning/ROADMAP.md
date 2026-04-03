@@ -63,7 +63,7 @@
 **计划**: 4 个计划
 
 计划:
-- [ ] 03-01-PLAN.md — 项目基础结构和核心模块（TypeScript 类型、管理器单例、通用 UI）
+- [x] 03-01-PLAN.md — 项目基础结构和核心模块（TypeScript 类型、管理器单例、通用 UI）
 - [ ] 03-02-PLAN.md — 登录界面和认证流程（LoginController、微信登录→JWT）
 - [ ] 03-03-PLAN.md — 大厅界面和房间列表（LobbyController、RoomCardItem、骨架屏）
 - [ ] 03-04-PLAN.md — 房间详情界面（RoomDetailController、PlayerSlotItem、WebSocket 实时更新）
