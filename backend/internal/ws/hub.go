@@ -1,16 +1,20 @@
 package ws
 
 import (
+	"encoding/json"
 	"sync"
+
+	"github.com/gongxu/wechat-backend/internal/game"
 )
 
 type Hub struct {
-	clients      map[*Client]bool
-	broadcast    chan []byte
-	register     chan *Client
-	unregister   chan *Client
-	mu           sync.RWMutex
-	broadcaster  *RoomBroadcaster
+	clients     map[*Client]bool
+	broadcast   chan []byte
+	register    chan *Client
+	unregister  chan *Client
+	mu          sync.RWMutex
+	broadcaster *RoomBroadcaster
+	gameManager *game.GameManager
 }
 
 func NewHub() *Hub {
@@ -75,4 +79,52 @@ func (h *Hub) ClientCount() int {
 
 func (h *Hub) GetBroadcaster() *RoomBroadcaster {
 	return h.broadcaster
+}
+
+func (h *Hub) SetGameManager(gm *game.GameManager) {
+	h.gameManager = gm
+}
+
+func (h *Hub) GetGameManager() *game.GameManager {
+	return h.gameManager
+}
+
+func (h *Hub) HandleMessage(client *Client, message []byte) {
+	var msg struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(message, &msg); err != nil {
+		return
+	}
+
+	switch msg.Type {
+	case "frame_input":
+		if h.gameManager != nil && client.userID > 0 {
+			var inputMsg struct {
+				Type string           `json:"type"`
+				Data game.PlayerInput `json:"data"`
+			}
+			if err := json.Unmarshal(message, &inputMsg); err != nil {
+				return
+			}
+			inputMsg.Data.PlayerID = client.userID
+			h.gameManager.HandleInput(client.userID, inputMsg.Data)
+		}
+	case "player_dead":
+		if h.gameManager != nil && client.userID > 0 {
+			var deadMsg struct {
+				Type string `json:"type"`
+				Data struct {
+					KillerID int64 `json:"killer_id"`
+					FrameID  int   `json:"frame_id"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(message, &deadMsg); err != nil {
+				return
+			}
+			h.gameManager.NotifyPlayerDead(client.userID, deadMsg.Data.KillerID, deadMsg.Data.FrameID)
+		}
+	default:
+		h.Broadcast(message)
+	}
 }

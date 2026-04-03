@@ -8,21 +8,40 @@ import (
 )
 
 type Client struct {
-	hub       *Hub
-	conn      *websocket.Conn
-	send      chan []byte
-	openid    string
-	lastPong  time.Time
+	hub      *Hub
+	conn     *websocket.Conn
+	send     chan []byte
+	openid   string
+	userID   int64
+	roomID   int64
+	lastPong time.Time
 }
 
-func NewClient(hub *Hub, conn *websocket.Conn, openid string) *Client {
+func NewClient(hub *Hub, conn *websocket.Conn, openid string, userID int64) *Client {
 	return &Client{
 		hub:      hub,
 		conn:     conn,
 		send:     make(chan []byte, 256),
 		openid:   openid,
+		userID:   userID,
 		lastPong: time.Now(),
 	}
+}
+
+func (c *Client) GetUserID() int64 {
+	return c.userID
+}
+
+func (c *Client) GetOpenID() string {
+	return c.openid
+}
+
+func (c *Client) SetRoomID(roomID int64) {
+	c.roomID = roomID
+}
+
+func (c *Client) GetRoomID() int64 {
+	return c.roomID
 }
 
 func (c *Client) ReadPump() {
@@ -46,7 +65,7 @@ func (c *Client) ReadPump() {
 			}
 			return
 		}
-		c.hub.Broadcast(message)
+		c.hub.HandleMessage(c, message)
 	}
 }
 

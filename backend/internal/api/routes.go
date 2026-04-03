@@ -6,6 +6,7 @@ import (
 
 	"github.com/gongxu/wechat-backend/internal/auth"
 	"github.com/gongxu/wechat-backend/internal/db"
+	"github.com/gongxu/wechat-backend/internal/game"
 	"github.com/gongxu/wechat-backend/internal/ws"
 )
 
@@ -14,7 +15,8 @@ type LoginRequest struct {
 }
 
 type LoginResponse struct {
-	Token string `json:"token"`
+	Token  string `json:"token"`
+	UserID int64  `json:"user_id"`
 }
 
 func HandleLogin(appID, appSecret string) http.HandlerFunc {
@@ -52,7 +54,7 @@ func HandleLogin(appID, appSecret string) http.HandlerFunc {
 		}
 
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(LoginResponse{Token: token})
+		json.NewEncoder(w).Encode(LoginResponse{Token: token, UserID: user.ID})
 	}
 }
 
@@ -62,6 +64,13 @@ func HandleHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 func RegisterRoutes(mux *http.ServeMux, hub *ws.Hub, appID, appSecret string) {
+	broadcaster := hub.GetBroadcaster()
+	broadcastFn := func(roomID int64, msgType string, data any) {
+		broadcaster.BroadcastGameEvent(roomID, msgType, data)
+	}
+	gm := game.NewGameManager(broadcastFn)
+	hub.SetGameManager(gm)
+
 	mux.HandleFunc("/api/health", HandleHealth)
 	mux.HandleFunc("/api/auth/login", HandleLogin(appID, appSecret))
 	mux.HandleFunc("/api/rooms", HandleListRooms)
@@ -70,5 +79,6 @@ func RegisterRoutes(mux *http.ServeMux, hub *ws.Hub, appID, appSecret string) {
 	mux.HandleFunc("POST /api/rooms/{id}/join", HandleJoinRoom)
 	mux.HandleFunc("POST /api/rooms/{id}/leave", HandleLeaveRoom)
 	mux.HandleFunc("PATCH /api/rooms/{id}/status", HandleUpdateRoomStatus)
+	mux.HandleFunc("POST /api/rooms/{id}/start", HandleStartGame(hub))
 	mux.HandleFunc("/ws", ws.HandleWebSocket(hub))
 }

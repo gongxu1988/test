@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/gongxu/wechat-backend/internal/db"
+	"github.com/gongxu/wechat-backend/internal/ws"
 	"github.com/gongxu/wechat-backend/pkg/models"
 )
 
@@ -191,6 +192,76 @@ func HandleLeaveRoom(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+}
+
+func HandleStartGame(hub *ws.Hub) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		roomID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(ErrorResponse{Error: "invalid room id"})
+			return
+		}
+
+		room, err := db.GetRoomService().GetRoom(r.Context(), roomID)
+		if err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			json.NewEncoder(w).Encode(ErrorResponse{Error: "room not found"})
+			return
+		}
+
+		if room.Status != models.RoomStatusWaiting {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusConflict)
+			json.NewEncoder(w).Encode(ErrorResponse{Error: "room is not in waiting status"})
+			return
+		}
+
+		if room.CurrentPlayers < 2 {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(ErrorResponse{Error: "至少需要 2 名玩家"})
+			return
+		}
+
+		playerIDs, err := db.GetRoomService().GetRoomPlayerIDs(r.Context(), roomID)
+		if err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusInternalServerError)
+			json.NewEncoder(w).Encode(ErrorResponse{Error: "failed to get players"})
+			return
+		}
+
+		err = db.GetRoomService().UpdateRoomStatus(r.Context(), roomID, models.RoomStatusPlaying)
+		if err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusInternalServerError)
+			json.NewEncoder(w).Encode(ErrorResponse{Error: "failed to update room status"})
+			return
+		}
+
+		gm := hub.GetGameManager()
+		if gm == nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusInternalServerError)
+			json.NewEncoder(w).Encode(ErrorResponse{Error: "game manager not initialized"})
+			return
+		}
+
+		if err := gm.StartGame(roomID, playerIDs); err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusInternalServerError)
+			json.NewEncoder(w).Encode(ErrorResponse{Error: err.Error()})
+			return
+		}
+
+		hub.GetBroadcaster().BroadcastRoomStatusChanged(roomID, models.RoomStatusPlaying)
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"status": "playing"})
+	}
 }
 
 func HandleUpdateRoomStatus(w http.ResponseWriter, r *http.Request) {

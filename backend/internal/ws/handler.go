@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/gongxu/wechat-backend/internal/auth"
+	"github.com/gongxu/wechat-backend/internal/db"
 	"github.com/gorilla/websocket"
 )
 
@@ -42,13 +43,19 @@ func HandleWebSocket(hub *Hub) http.HandlerFunc {
 			return
 		}
 
+		user, err := db.GetUserByOpenID(openid)
+		if err != nil {
+			http.Error(w, "user not found", http.StatusUnauthorized)
+			return
+		}
+
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			log.Printf("upgrade error: %v", err)
 			return
 		}
 
-		client := NewClient(hub, conn, openid)
+		client := NewClient(hub, conn, openid, user.ID)
 		hub.Register(client)
 
 		go client.WritePump()

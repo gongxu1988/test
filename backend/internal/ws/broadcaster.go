@@ -98,3 +98,11 @@ func (rb *RoomBroadcaster) BroadcastRoomClosed(roomID int64) {
 		Data:      map[string]any{},
 	})
 }
+
+func (rb *RoomBroadcaster) BroadcastGameEvent(roomID int64, eventType string, data any) {
+	rb.Broadcast(roomID, RoomEvent{
+		Type:      eventType,
+		Timestamp: time.Now(),
+		Data:      data,
+	})
+}

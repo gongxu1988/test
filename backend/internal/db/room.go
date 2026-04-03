@@ -197,6 +197,29 @@ func (rs *RoomService) ListRooms(ctx context.Context, status string, page, pageS
 	return rooms, rows.Err()
 }
 
+func (rs *RoomService) GetRoomPlayerIDs(ctx context.Context, roomID int64) ([]int64, error) {
+	rs.mu.RLock()
+	defer rs.mu.RUnlock()
+
+	rows, err := DB.QueryContext(ctx,
+		"SELECT player_id FROM room_players WHERE room_id = ? AND left_at IS NULL",
+		roomID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 func (rs *RoomService) UpdateRoomStatus(ctx context.Context, roomID int64, status string) error {
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
