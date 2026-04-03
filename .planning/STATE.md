@@ -3,12 +3,12 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: Executing Phase 04
-last_updated: "2026-04-03T10:01:43.821Z"
+last_updated: "2026-04-03T10:06:06.231Z"
 progress:
   total_phases: 5
   completed_phases: 1
   total_plans: 11
-  completed_plans: 5
+  completed_plans: 6
 ---
 
 # 项目状态记录
@@ -18,9 +18,9 @@ progress:
 - **项目名称**: 微信小游戏多人对战项目
 - **创建时间**: 2026-04-03
 - **当前阶段**: Phase 04-multiplayer-combat
-- **Current Plan**: 1 of 5 in Phase (completed)
-- **Last session**: 2026-04-03T10:00:39Z
-- **Stopped At**: Completed 04-01-PLAN.md
+- **Current Plan**: 4 of 5 in Phase (completed)
+- **Last session**: 2026-04-03T10:05:17Z
+- **Stopped At**: Completed 04-04-PLAN.md
 
 ## 技术栈选型
 
@@ -43,6 +43,8 @@ progress:
 10. [Phase 04-01] 定点数缩放因子1000 + | 0位截断保证跨平台确定性
 11. [Phase 04-01] 距离计算使用八边形近似避免浮点sqrt
 12. [Phase 04-01] WebSocketManager onmessage移除RoomEvent类型断言，支持双消息类型分发
+13. [Phase 04-04] VirtualJoystick输出[-1000,1000]定点数范围匹配InputManager.setMove契约
+14. [Phase 04-04] ActionButton使用单一组件类+@property actionType配置三种按钮类型
 
 ## 已完成的步骤
 
@@ -53,10 +55,11 @@ progress:
 - [x] Phase 03-02: LoginController 登录场景控制器（微信登录全流程 + 入场动画 + 按钮交互）
 - [x] Phase 03-04: RoomDetailController 房间详情控制器 + PlayerSlotItem 玩家槽位组件
 - [x] Phase 04-01: 帧同步协议基础层（定点数数学模块 + 游戏类型定义 + 配置常量 + 输入管理器 + WebSocket send）
+- [x] Phase 04-04: 战斗 UI 操作层（虚拟摇杆 + 动作按钮 + HP 条 + 浮动伤害数字 + HUD 总控）
 
 ## 下一步
 
-Phase 04 剩余计划（02-服务端、03-客户端逻辑、04-UI、05-集成）
+Phase 04 剩余计划（02-服务端、03-客户端逻辑、05-集成）
 
 ## Performance Metrics
 
@@ -67,3 +70,4 @@ Phase 04 剩余计划（02-服务端、03-客户端逻辑、04-UI、05-集成）
 | Phase 03-frontend-ui P03 | 1min | 2 tasks | 3 files |
 | Phase 03-frontend-ui P04 | 3min | 2 tasks | 3 files |
 | Phase 04-multiplayer-combat P01 | 2min | 2 tasks | 7 files |
+| Phase 04-multiplayer-combat P04 | 2min | 2 tasks | 5 files |
