@@ -11,9 +11,6 @@ export class DeathOverlay extends Component {
     show(): void {
         this.node.active = true;
         this.miniBar.active = false;
-        this.overlayBg.active = true;
-        this.titleLabel.node.active = true;
-        this.subtitleLabel.node.active = true;
 
         const bgOpacity = this.overlayBg.getComponent(UIOpacity) || this.overlayBg.addComponent(UIOpacity);
         bgOpacity.opacity = 0;

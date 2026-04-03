@@ -2,7 +2,6 @@ import { _decorator, Component, Node } from 'cc';
 import { GameWorld } from '../../game/GameWorld';
 import { FrameSyncManager } from '../../game/FrameSyncManager';
 import { InputManager } from '../../game/InputManager';
-import { fpToFloat } from '../../math/FixedPoint';
 import { GameStartData } from '../../models/ApiTypes';
 import { WebSocketManager } from '../../managers/WebSocketManager';
 import { SceneManager } from '../../managers/SceneManager';
@@ -106,20 +105,20 @@ export class BattleController extends Component {
         this.hudController.updateFrame(this._gameWorld.logicFrame, playerHPs);
     }
 
-    private _onHit(hitData: any): void {
+    private _onHit(hit: any): void {
         if (!this._gameWorld) return;
-        const target = this._gameWorld.getEntity(hitData.targetId);
+        const target = this._gameWorld.getEntity(hit.targetId);
         if (target) {
-            const type = hitData.blocked ? 'blocked' : 'normal';
-            this.hudController.showDamage(hitData.targetId, hitData.damage, target.posX, target.posY, type);
+            const type = hit.parried ? 'blocked' : 'normal';
+            this.hudController.showDamage(hit.targetId, hit.damage, target.posX, target.posY, type);
         }
     }
 
-    private _onParry(parryData: any): void {
+    private _onParry(parry: any): void {
         if (!this._gameWorld) return;
-        const target = this._gameWorld.getEntity(parryData.targetId);
+        const target = this._gameWorld.getEntity(parry.targetId);
         if (target) {
-            this.hudController.showDamage(parryData.targetId, 0, target.posX, target.posY, 'critical');
+            this.hudController.showDamage(parry.targetId, 0, target.posX, target.posY, 'critical');
         }
     }
 
@@ -143,7 +142,7 @@ export class BattleController extends Component {
     }
 
     private _onGameResult(_data: any): void {
-        // Server result (backup — normally uses local deterministic result)
+        // Server result — backup; local result used for consistency via frame sync
     }
 
     private _showResult(winnerId: number | null, players: any[]): void {
