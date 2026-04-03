@@ -2,13 +2,13 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Ready to plan
-last_updated: "2026-04-03T08:20:58.899Z"
+status: Executing Phase 04
+last_updated: "2026-04-03T10:01:43.821Z"
 progress:
   total_phases: 5
   completed_phases: 1
-  total_plans: 6
-  completed_plans: 4
+  total_plans: 11
+  completed_plans: 5
 ---
 
 # 项目状态记录
@@ -17,10 +17,10 @@ progress:
 
 - **项目名称**: 微信小游戏多人对战项目
 - **创建时间**: 2026-04-03
-- **当前阶段**: Phase 03-frontend-ui
-- **Current Plan**: 2 of 4 in Phase
-- **Last session**: 2026-04-03T08:11:49Z
-- **Stopped At**: Completed 03-02-PLAN.md
+- **当前阶段**: Phase 04-multiplayer-combat
+- **Current Plan**: 1 of 5 in Phase (completed)
+- **Last session**: 2026-04-03T10:00:39Z
+- **Stopped At**: Completed 04-01-PLAN.md
 
 ## 技术栈选型
 
@@ -40,6 +40,9 @@ progress:
 7. [Phase 03-01] WebSocket token 通过 URL query param 传递，避免微信 Header 限制
 8. [Phase 03-02] 按钮事件用 TOUCH_END 同时处理点击和缩放恢复，入场动画用 UIOpacity+position 组合 tween
 9. [Phase 03-04] WebSocket URL 通过 HTTP baseUrl 协议替换推导（http→ws），添加 getBaseUrl() getter 到 HttpManager
+10. [Phase 04-01] 定点数缩放因子1000 + | 0位截断保证跨平台确定性
+11. [Phase 04-01] 距离计算使用八边形近似避免浮点sqrt
+12. [Phase 04-01] WebSocketManager onmessage移除RoomEvent类型断言，支持双消息类型分发
 
 ## 已完成的步骤
 
@@ -49,10 +52,11 @@ progress:
 - [x] Phase 03-01: 前端基础架构（TypeScript 数据模型 + 核心管理器 + 通用 UI 组件）
 - [x] Phase 03-02: LoginController 登录场景控制器（微信登录全流程 + 入场动画 + 按钮交互）
 - [x] Phase 03-04: RoomDetailController 房间详情控制器 + PlayerSlotItem 玩家槽位组件
+- [x] Phase 04-01: 帧同步协议基础层（定点数数学模块 + 游戏类型定义 + 配置常量 + 输入管理器 + WebSocket send）
 
 ## 下一步
 
-Phase 03 剩余计划完成后进入下一阶段
+Phase 04 剩余计划（02-服务端、03-客户端逻辑、04-UI、05-集成）
 
 ## Performance Metrics
 
@@ -62,3 +66,4 @@ Phase 03 剩余计划完成后进入下一阶段
 | 03-frontend-ui | 02 | 1min | 1 | 1 |
 | Phase 03-frontend-ui P03 | 1min | 2 tasks | 3 files |
 | Phase 03-frontend-ui P04 | 3min | 2 tasks | 3 files |
+| Phase 04-multiplayer-combat P01 | 2min | 2 tasks | 7 files |
