@@ -3,7 +3,7 @@ import { InputManager } from './InputManager';
 import { GameWorld } from './GameWorld';
 import { FrameData, PlayerInput, GameStartData } from '../models/ApiTypes';
 
-export type FrameSyncEventType = 'game_start' | 'countdown' | 'frame' | 'game_over' | 'game_result' | 'player_dead';
+export type FrameSyncEventType = 'game_start' | 'countdown' | 'frame' | 'game_over' | 'game_result' | 'player_dead' | 'hit' | 'parry';
 
 export class FrameSyncManager {
     private _gameWorld: GameWorld;
@@ -102,6 +102,10 @@ export class FrameSyncManager {
                             });
                         }
                         this._emit('player_dead', we.data);
+                    } else if (we.type === 'hit') {
+                        this._emit('hit', we.data);
+                    } else if (we.type === 'parry') {
+                        this._emit('parry', we.data);
                     }
                 }
             } else if (next.frame_id <= this._confirmedFrame) {
