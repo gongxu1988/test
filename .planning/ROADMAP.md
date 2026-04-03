@@ -100,8 +100,8 @@
 **计划**: 2 个计划
 
 计划:
-- [ ] 05-01-PLAN.md — 后端容器化与配置安全（Dockerfile + config.go 改造 + 云托管配置）
-- [ ] 05-02-PLAN.md — 前端部署配置（ServerConfig 环境检测 + HttpManager baseUrl 初始化）
+- [x] 05-01-PLAN.md — 后端容器化与配置安全（Dockerfile + config.go 改造 + 云托管配置）
+- [x] 05-02-PLAN.md — 前端部署配置（ServerConfig 环境检测 + HttpManager baseUrl 初始化）
 
 ## 进度
 

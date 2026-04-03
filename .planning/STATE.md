@@ -2,12 +2,12 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Ready to plan
-last_updated: "2026-04-03T10:27:32.115Z"
+status: Executing Phase 05
+last_updated: "2026-04-03T10:54:43.294Z"
 progress:
   total_phases: 5
   completed_phases: 2
-  total_plans: 11
+  total_plans: 13
   completed_plans: 9
 ---
 
@@ -17,10 +17,10 @@ progress:
 
 - **项目名称**: 微信小游戏多人对战项目
 - **创建时间**: 2026-04-03
-- **当前阶段**: Phase 04-multiplayer-combat
-- **Current Plan**: 5 of 5 in Phase (completed)
-- **Last session**: 2026-04-03T10:16:29Z
-- **Stopped At**: Completed 04-05-PLAN.md
+- **当前阶段**: Phase 05-deployment-testing
+- **Current Plan**: 2 of 2 in Phase (completed)
+- **Last session**: 2026-04-03T10:56:14Z
+- **Stopped At**: Completed 05-02-PLAN.md
 
 ## 技术栈选型
 
@@ -49,6 +49,8 @@ progress:
 16. [Phase 04-02] 服务端强制覆盖PlayerID防止客户端伪造身份
 17. [Phase 04-05] BattleController通过FrameSyncManager事件监听hit/parry而非直接消费GameWorld事件(避免双重消费冲突)
 18. [Phase 04-05] 场景间数据通过window全局变量传递(Cocos Creator无内置场景参数机制)
+19. [Phase 05-02] ServerConfig 通过 wx 全局变量检测微信环境，自动切换生产/开发 API 地址
+20. [Phase 05-02] 域名使用占位符模式（REPLACE_WITH_CLOUD_DOMAIN），部署时手动替换
 
 ## 已完成的步骤
 
@@ -63,9 +65,11 @@ progress:
 - [x] Phase 04-04: 战斗 UI 操作层（虚拟摇杆 + 动作按钮 + HP 条 + 浮动伤害数字 + HUD 总控）
 - [x] Phase 04-05: 游戏流程集成与结算（BattleController + CountdownOverlay + DeathOverlay + ResultPanel + 房主开始游戏）
 
+- [x] Phase 05-02: 前端部署配置（ServerConfig 环境检测 + HttpManager baseUrl 自动初始化）
+
 ## 下一步
 
-Phase 05 部署和测试
+Phase 05 部署测试完成
 
 ## Performance Metrics
 
@@ -81,3 +85,4 @@ Phase 05 部署和测试
 | Phase 04-multiplayer-combat P02 | 6min | 2 tasks | 12 files |
 | Phase 04-multiplayer-combat P05 | 4min | 2 tasks | 8 files |
 | Phase 04-multiplayer-combat P05 | 3min | 2 tasks | 6 files |
+| Phase 05-deployment-testing P02 | 1min | 1 tasks | 2 files |
