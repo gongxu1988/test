@@ -78,13 +78,14 @@
   3. 游戏结束条件检测和执行
   4. 游戏结果计算和显示
 
-**计划**: 4 个计划
+**计划**: 5 个计划
 
 计划:
-- [ ] 04-01: 实现游戏状态管理和同步
-- [ ] 04-02: 实现玩家行为处理和验证
-- [ ] 04-03: 实现游戏结束条件和胜负逻辑
-- [ ] 04-04: 实现结果计算和通知
+- [ ] 04-01-PLAN.md — 游戏协议与数学基础（定点数模块 + 类型定义 + 配置 + InputManager + WebSocket send）
+- [ ] 04-02-PLAN.md — 服务端帧同步引擎（GameSession 15fps 帧循环 + GameManager + 消息路由 + 开始游戏 API）
+- [ ] 04-03-PLAN.md — 客户端游戏逻辑引擎（PlayerEntity FSM + CombatSystem + CollisionSystem + FrameSyncManager + GameWorld）
+- [ ] 04-04-PLAN.md — 战斗 UI 操作层（VirtualJoystick + ActionButton + HPBar + DamageNumber + HUDController）
+- [ ] 04-05-PLAN.md — 游戏流程集成与结算（BattleController + CountdownOverlay + DeathOverlay + ResultPanel + 房间开始游戏）
 
 ### Phase 5: 部署和测试
 **目标**: 将后端和前端部署到微信云，进行系统测试
