@@ -1,3 +1,16 @@
+---
+gsd_state_version: 1.0
+milestone: v1.0
+milestone_name: milestone
+status: unknown
+last_updated: "2026-04-03T08:13:07.949Z"
+progress:
+  total_phases: 5
+  completed_phases: 0
+  total_plans: 6
+  completed_plans: 3
+---
+
 # 项目状态记录
 
 ## 项目信息
@@ -5,9 +18,9 @@
 - **项目名称**: 微信小游戏多人对战项目
 - **创建时间**: 2026-04-03
 - **当前阶段**: Phase 03-frontend-ui
-- **Current Plan**: 1 of 1 in Phase
-- **Last session**: 2026-04-03T08:08:08Z
-- **Stopped At**: Completed 03-01-PLAN.md
+- **Current Plan**: 2 of 4 in Phase
+- **Last session**: 2026-04-03T08:11:49Z
+- **Stopped At**: Completed 03-02-PLAN.md
 
 ## 技术栈选型
 
@@ -25,6 +38,7 @@
 5. [Phase 03-01] 所有管理器使用 Cocos Creator 单例模式（director.addPersistRootNode）实现跨场景持久化
 6. [Phase 03-01] HTTP 层使用 XMLHttpRequest（非 fetch），兼容微信小游戏环境
 7. [Phase 03-01] WebSocket token 通过 URL query param 传递，避免微信 Header 限制
+8. [Phase 03-02] 按钮事件用 TOUCH_END 同时处理点击和缩放恢复，入场动画用 UIOpacity+position 组合 tween
 
 ## 已完成的步骤
 
@@ -32,13 +46,16 @@
 - [x] 配置项目设置
 - [x] 初始化项目状态
 - [x] Phase 03-01: 前端基础架构（TypeScript 数据模型 + 核心管理器 + 通用 UI 组件）
+- [x] Phase 03-02: LoginController 登录场景控制器（微信登录全流程 + 入场动画 + 按钮交互）
 
 ## 下一步
 
-Phase 03 后续计划（登录页、大厅页、房间详情页 UI 实现）
+Phase 03 后续计划（大厅页、房间详情页 UI 实现）
 
 ## Performance Metrics
 
 | Phase | Plan | Duration | Tasks | Files |
 |-------|------|----------|-------|-------|
 | 03-frontend-ui | 01 | 2min | 2 | 9 |
+| 03-frontend-ui | 02 | 1min | 1 | 1 |
+| Phase 03-frontend-ui P03 | 1min | 2 tasks | 3 files |

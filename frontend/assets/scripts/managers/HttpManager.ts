@@ -33,6 +33,10 @@ export class HttpManager extends Component {
         return this._token;
     }
 
+    getBaseUrl(): string {
+        return this._baseUrl;
+    }
+
     request<T>(method: string, path: string, body?: any): Promise<T> {
         return new Promise((resolve, reject) => {
             const xhr = new XMLHttpRequest();
