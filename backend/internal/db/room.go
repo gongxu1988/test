@@ -2,10 +2,8 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"sync"
-	"time"
 
 	"github.com/gongxu/wechat-backend/pkg/models"
 )
@@ -110,7 +108,7 @@ func (rs *RoomService) JoinRoom(ctx context.Context, roomID, playerID int64) err
 		return err
 	}
 
-	return tx.Commit().Error
+	return tx.Commit()
 }
 
 func (rs *RoomService) LeaveRoom(ctx context.Context, roomID, playerID int64) error {
@@ -154,7 +152,7 @@ func (rs *RoomService) LeaveRoom(ctx context.Context, roomID, playerID int64) er
 		}
 	}
 
-	return tx.Commit().Error
+	return tx.Commit()
 }
 
 func (rs *RoomService) ListRooms(ctx context.Context, status string, page, pageSize int) ([]models.Room, error) {
