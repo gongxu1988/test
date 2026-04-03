@@ -21,6 +21,7 @@ export interface LoginRequest {
 
 export interface LoginResponse {
     token: string;
+    user_id: number;
 }
 
 export interface ErrorResponse {

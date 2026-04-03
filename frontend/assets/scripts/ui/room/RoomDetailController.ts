@@ -1,8 +1,9 @@
 import { _decorator, Component, Node, Label, Color, Prefab, instantiate, tween, Vec3, Button, Sprite } from 'cc';
-import { RoomResponse, RoomEvent } from '../../models/ApiTypes';
+import { RoomResponse, RoomEvent, GameStartData } from '../../models/ApiTypes';
 import { HttpManager } from '../../managers/HttpManager';
 import { WebSocketManager } from '../../managers/WebSocketManager';
 import { SceneManager } from '../../managers/SceneManager';
+import { AuthManager } from '../../managers/AuthManager';
 import { ToastManager } from '../common/ToastManager';
 import { LoadingOverlay } from '../common/LoadingOverlay';
 import { PlayerSlotItem } from './PlayerSlotItem';
@@ -26,6 +27,8 @@ export class RoomDetailController extends Component {
     @property(Prefab) playerSlotPrefab: Prefab = null!;
     @property(Node) btnJoinRoom: Node = null!;
     @property(Label) btnJoinLabel: Label = null!;
+    @property(Node) btnStartGame: Node = null!;
+    @property(Label) btnStartLabel: Label = null!;
 
     private _roomId: number = 0;
     private _roomData: RoomResponse | null = null;
@@ -36,6 +39,7 @@ export class RoomDetailController extends Component {
     private _onPlayerLeftCb: ((event: RoomEvent) => void) | null = null;
     private _onRoomStatusChangedCb: ((event: RoomEvent) => void) | null = null;
     private _onRoomClosedCb: ((event: RoomEvent) => void) | null = null;
+    private _onGameStartCb: ((event: any) => void) | null = null;
 
     onLoad() {
         this._roomId = (window as any).__currentRoomId || 0;
@@ -49,6 +53,15 @@ export class RoomDetailController extends Component {
         this.btnJoinRoom.on(Node.EventType.TOUCH_CANCEL, () => {
             tween(this.btnJoinRoom).to(0.1, { scale: new Vec3(1, 1, 1) }).start();
         });
+
+        this.btnStartGame.on(Node.EventType.TOUCH_END, this._onStartGame, this);
+        this.btnStartGame.on(Node.EventType.TOUCH_START, () => {
+            tween(this.btnStartGame).to(0.1, { scale: new Vec3(0.95, 0.95, 1) }).start();
+        });
+        this.btnStartGame.on(Node.EventType.TOUCH_CANCEL, () => {
+            tween(this.btnStartGame).to(0.1, { scale: new Vec3(1, 1, 1) }).start();
+        });
+        this.btnStartGame.active = false;
 
         this._loadRoomDetail();
     }
@@ -101,6 +114,10 @@ export class RoomDetailController extends Component {
 
         this.createTimeLabel.string = `创建于 ${TimeUtil.formatRelativeTime(data.created_at)}`;
         this.playerCountLabel.string = `${data.current_players}/${data.max_players} 位玩家已加入`;
+
+        const isOwner = AuthManager.instance.userId === data.owner_id;
+        const canStart = isOwner && data.status === 'waiting' && data.current_players >= 2;
+        this.btnStartGame.active = canStart;
     }
 
     private _renderPlayerSlots() {
@@ -191,6 +208,15 @@ export class RoomDetailController extends Component {
         WebSocketManager.instance.on('player_left', this._onPlayerLeftCb);
         WebSocketManager.instance.on('room_status_changed', this._onRoomStatusChangedCb);
         WebSocketManager.instance.on('room_closed', this._onRoomClosedCb);
+
+        this._onGameStartCb = (event: any) => {
+            if (event.data) {
+                (window as any).__gameStartData = event.data as GameStartData;
+                (window as any).__localPlayerId = AuthManager.instance.userId;
+                SceneManager.instance.fadeToScene('BattleScene', 0.5);
+            }
+        };
+        WebSocketManager.instance.on('game_start', this._onGameStartCb);
     }
 
     private _onPlayerJoined(event: RoomEvent) {
@@ -225,6 +251,21 @@ export class RoomDetailController extends Component {
         }, 2);
     }
 
+    private async _onStartGame() {
+        try {
+            LoadingOverlay.instance.show();
+            await HttpManager.instance.request('POST', `/api/rooms/${this._roomId}/start`);
+        } catch (err: any) {
+            if (err && err.error) {
+                ToastManager.instance.showError(err.error);
+            } else {
+                ToastManager.instance.showError('开始游戏失败');
+            }
+        } finally {
+            LoadingOverlay.instance.hide();
+        }
+    }
+
     private _onBackClick() {
         SceneManager.instance.slideToScene('LobbyScene', 'left', 0.2);
     }
@@ -241,6 +282,9 @@ export class RoomDetailController extends Component {
         }
         if (this._onRoomClosedCb) {
             WebSocketManager.instance.off('room_closed', this._onRoomClosedCb);
+        }
+        if (this._onGameStartCb) {
+            WebSocketManager.instance.off('game_start', this._onGameStartCb);
         }
     }
 }

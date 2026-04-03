@@ -6,10 +6,13 @@ const { ccclass } = _decorator;
 @ccclass('AuthManager')
 export class AuthManager extends Component {
     private static _instance: AuthManager | null = null;
+    private _userId: number = 0;
 
     static get instance(): AuthManager {
         return this._instance!;
     }
+
+    get userId(): number { return this._userId; }
 
     onLoad() {
         if (AuthManager._instance) {
@@ -38,6 +41,9 @@ export class AuthManager extends Component {
             'POST', '/api/auth/login', { code }
         );
         HttpManager.instance.setToken(result.token);
+        if (result.user_id) {
+            this._userId = result.user_id;
+        }
     }
 
     getToken(): string {
