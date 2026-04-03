@@ -3,12 +3,12 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: Executing Phase 04
-last_updated: "2026-04-03T10:10:45.010Z"
+last_updated: "2026-04-03T10:18:16.932Z"
 progress:
   total_phases: 5
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 11
-  completed_plans: 8
+  completed_plans: 9
 ---
 
 # 项目状态记录
@@ -18,9 +18,9 @@ progress:
 - **项目名称**: 微信小游戏多人对战项目
 - **创建时间**: 2026-04-03
 - **当前阶段**: Phase 04-multiplayer-combat
-- **Current Plan**: 4 of 5 in Phase (completed)
-- **Last session**: 2026-04-03T10:05:17Z
-- **Stopped At**: Completed 04-04-PLAN.md
+- **Current Plan**: 5 of 5 in Phase (completed)
+- **Last session**: 2026-04-03T10:16:29Z
+- **Stopped At**: Completed 04-05-PLAN.md
 
 ## 技术栈选型
 
@@ -47,6 +47,8 @@ progress:
 14. [Phase 04-04] ActionButton使用单一组件类+@property actionType配置三种按钮类型
 15. [Phase 04-02] broadcastFn注入解耦game/ws包，GameSession不直接依赖WebSocket
 16. [Phase 04-02] 服务端强制覆盖PlayerID防止客户端伪造身份
+17. [Phase 04-05] BattleController通过FrameSyncManager事件监听hit/parry而非直接消费GameWorld事件(避免双重消费冲突)
+18. [Phase 04-05] 场景间数据通过window全局变量传递(Cocos Creator无内置场景参数机制)
 
 ## 已完成的步骤
 
@@ -59,10 +61,11 @@ progress:
 - [x] Phase 04-01: 帧同步协议基础层（定点数数学模块 + 游戏类型定义 + 配置常量 + 输入管理器 + WebSocket send）
 - [x] Phase 04-02: 服务端帧同步引擎（GameSession 15fps帧循环 + GameManager + WebSocket消息路由 + 游戏开始API）
 - [x] Phase 04-04: 战斗 UI 操作层（虚拟摇杆 + 动作按钮 + HP 条 + 浮动伤害数字 + HUD 总控）
+- [x] Phase 04-05: 游戏流程集成与结算（BattleController + CountdownOverlay + DeathOverlay + ResultPanel + 房主开始游戏）
 
 ## 下一步
 
-Phase 04 剩余计划（02-服务端、03-客户端逻辑、05-集成）
+Phase 05 部署和测试
 
 ## Performance Metrics
 
@@ -76,3 +79,5 @@ Phase 04 剩余计划（02-服务端、03-客户端逻辑、05-集成）
 | Phase 04-multiplayer-combat P04 | 2min | 2 tasks | 5 files |
 | Phase 04-multiplayer-combat P03 | 3min | 2 tasks | 5 files |
 | Phase 04-multiplayer-combat P02 | 6min | 2 tasks | 12 files |
+| Phase 04-multiplayer-combat P05 | 4min | 2 tasks | 8 files |
+| Phase 04-multiplayer-combat P05 | 3min | 2 tasks | 6 files |

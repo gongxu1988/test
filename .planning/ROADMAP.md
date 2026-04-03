@@ -9,7 +9,7 @@
 - [ ] **Phase 1: 后端基础架构** - Go 项目设置、WebSocket 服务器、微信登录、用户管理
 - [ ] **Phase 2: 游戏房间管理** - 房间创建/加入、状态同步、房间列表
 - [ ] **Phase 3: 前端基础界面** - 微信小游戏项目、登录界面、主界面、房间详情
-- [ ] **Phase 4: 多人对战机制** - 游戏状态同步、玩家行为、结束判断、结果通知
+- [x] **Phase 4: 多人对战机制** - 游戏状态同步、玩家行为、结束判断、结果通知 (completed 2026-04-03)
 - [ ] **Phase 5: 部署和测试** - 微信云配置、后端/前端部署、系统测试
 
 ## 阶段详情
@@ -85,7 +85,7 @@
 - [x] 04-02-PLAN.md — 服务端帧同步引擎（GameSession 15fps 帧循环 + GameManager + 消息路由 + 开始游戏 API）
 - [x] 04-03-PLAN.md — 客户端游戏逻辑引擎（PlayerEntity FSM + CombatSystem + CollisionSystem + FrameSyncManager + GameWorld）
 - [x] 04-04-PLAN.md — 战斗 UI 操作层（VirtualJoystick + ActionButton + HPBar + DamageNumber + HUDController）
-- [ ] 04-05-PLAN.md — 游戏流程集成与结算（BattleController + CountdownOverlay + DeathOverlay + ResultPanel + 房间开始游戏）
+- [x] 04-05-PLAN.md — 游戏流程集成与结算（BattleController + CountdownOverlay + DeathOverlay + ResultPanel + 房间开始游戏）
 
 ### Phase 5: 部署和测试
 **目标**: 将后端和前端部署到微信云，进行系统测试
@@ -111,7 +111,7 @@
 | 1. 后端基础架构 | 0/4 | 未开始 | - |
 | 2. 游戏房间管理 | 0/4 | 未开始 | - |
 | 3. 前端基础界面 | 0/4 | 未开始 | - |
-| 4. 多人对战机制 | 0/4 | 未开始 | - |
+| 4. 多人对战机制 | 5/5 | Complete   | 2026-04-03 |
 | 5. 部署和测试 | 0/3 | 未开始 | - |
 
 ## 里程碑
