@@ -1,4 +1,5 @@
 import { _decorator, Component, director } from 'cc';
+import { ServerConfig } from '../config/ServerConfig';
 const { ccclass } = _decorator;
 
 @ccclass('HttpManager')
@@ -19,6 +20,7 @@ export class HttpManager extends Component {
         }
         HttpManager._instance = this;
         director.addPersistRootNode(this.node);
+        this._baseUrl = ServerConfig.getApiUrl();
     }
 
     setBaseUrl(url: string) {
