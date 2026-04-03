@@ -64,5 +64,11 @@ func HandleHealth(w http.ResponseWriter, r *http.Request) {
 func RegisterRoutes(mux *http.ServeMux, hub *ws.Hub, appID, appSecret string) {
 	mux.HandleFunc("/api/health", HandleHealth)
 	mux.HandleFunc("/api/auth/login", HandleLogin(appID, appSecret))
+	mux.HandleFunc("/api/rooms", HandleListRooms)
+	mux.HandleFunc("POST /api/rooms", HandleCreateRoom)
+	mux.HandleFunc("GET /api/rooms/{id}", HandleGetRoom)
+	mux.HandleFunc("POST /api/rooms/{id}/join", HandleJoinRoom)
+	mux.HandleFunc("POST /api/rooms/{id}/leave", HandleLeaveRoom)
+	mux.HandleFunc("PATCH /api/rooms/{id}/status", HandleUpdateRoomStatus)
 	mux.HandleFunc("/ws", ws.HandleWebSocket(hub))
 }
