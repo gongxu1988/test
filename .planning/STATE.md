@@ -3,12 +3,12 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: unknown
-last_updated: "2026-04-03T08:13:07.949Z"
+last_updated: "2026-04-03T08:15:03.580Z"
 progress:
   total_phases: 5
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 6
-  completed_plans: 3
+  completed_plans: 4
 ---
 
 # 项目状态记录
@@ -39,6 +39,7 @@ progress:
 6. [Phase 03-01] HTTP 层使用 XMLHttpRequest（非 fetch），兼容微信小游戏环境
 7. [Phase 03-01] WebSocket token 通过 URL query param 传递，避免微信 Header 限制
 8. [Phase 03-02] 按钮事件用 TOUCH_END 同时处理点击和缩放恢复，入场动画用 UIOpacity+position 组合 tween
+9. [Phase 03-04] WebSocket URL 通过 HTTP baseUrl 协议替换推导（http→ws），添加 getBaseUrl() getter 到 HttpManager
 
 ## 已完成的步骤
 
@@ -47,10 +48,11 @@ progress:
 - [x] 初始化项目状态
 - [x] Phase 03-01: 前端基础架构（TypeScript 数据模型 + 核心管理器 + 通用 UI 组件）
 - [x] Phase 03-02: LoginController 登录场景控制器（微信登录全流程 + 入场动画 + 按钮交互）
+- [x] Phase 03-04: RoomDetailController 房间详情控制器 + PlayerSlotItem 玩家槽位组件
 
 ## 下一步
 
-Phase 03 后续计划（大厅页、房间详情页 UI 实现）
+Phase 03 剩余计划完成后进入下一阶段
 
 ## Performance Metrics
 
@@ -59,3 +61,4 @@ Phase 03 后续计划（大厅页、房间详情页 UI 实现）
 | 03-frontend-ui | 01 | 2min | 2 | 9 |
 | 03-frontend-ui | 02 | 1min | 1 | 1 |
 | Phase 03-frontend-ui P03 | 1min | 2 tasks | 3 files |
+| Phase 03-frontend-ui P04 | 3min | 2 tasks | 3 files |
