@@ -1,0 +1,34 @@
+{
+  "projectName": "微信小游戏多人对战项目",
+  "projectType": "web-game",
+  "techStack": {
+    "frontend": "wechat-minigame",
+    "backend": "golang",
+    "deployment": "wechat-cloud",
+    "protocol": "websocket"
+  },
+  "workflow": {
+    "autoResearch": true,
+    "parallelAgents": 4,
+    "qualityProfile": "balanced",
+    "validationStrictness": "medium"
+  },
+  "requirements": {
+    "mustHave": [
+      "多人对战机制",
+      "实时通信",
+      "微信登录",
+      "游戏房间管理"
+    ],
+    "shouldHave": [
+      "用户系统",
+      "游戏成绩记录",
+      "消息通知"
+    ],
+    "couldHave": [
+      "视频通话",
+      "游戏回放",
+      "给其他平台扩展"
+    ]
+  }
+}

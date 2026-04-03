@@ -1,0 +1,68 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+
+	"github.com/gongxu/wechat-backend/internal/auth"
+	"github.com/gongxu/wechat-backend/internal/db"
+	"github.com/gongxu/wechat-backend/internal/ws"
+)
+
+type LoginRequest struct {
+	Code string `json:"code"`
+}
+
+type LoginResponse struct {
+	Token string `json:"token"`
+}
+
+func HandleLogin(appID, appSecret string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		var req LoginRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "invalid request", http.StatusBadRequest)
+			return
+		}
+
+		session, err := auth.ExchangeCodeForSession(req.Code, appID, appSecret)
+		if err != nil {
+			http.Error(w, "failed to exchange code", http.StatusInternalServerError)
+			return
+		}
+
+		user, err := db.GetUserByOpenID(session.OpenID)
+		if err != nil {
+			user, err = db.CreateUser(session.OpenID, "", "")
+			if err != nil {
+				http.Error(w, "failed to create user", http.StatusInternalServerError)
+				return
+			}
+		}
+
+		token, err := auth.GenerateToken(user.OpenID)
+		if err != nil {
+			http.Error(w, "failed to generate token", http.StatusInternalServerError)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(LoginResponse{Token: token})
+	}
+}
+
+func HandleHealth(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+}
+
+func RegisterRoutes(mux *http.ServeMux, hub *ws.Hub, appID, appSecret string) {
+	mux.HandleFunc("/api/health", HandleHealth)
+	mux.HandleFunc("/api/auth/login", HandleLogin(appID, appSecret))
+	mux.HandleFunc("/ws", ws.HandleWebSocket(hub))
+}
