@@ -18,6 +18,13 @@ WORKDIR /app
 COPY --from=builder /app/main .
 COPY --from=builder /app/migrations ./migrations
 
+# 创建 cert 目录和空的 initenv.sh 脚本
+RUN mkdir -p /app/cert && \
+    echo '#!/bin/sh' > /app/cert/initenv.sh && \
+    echo 'echo "initenv.sh executed"' >> /app/cert/initenv.sh && \
+    echo 'exit 0' >> /app/cert/initenv.sh && \
+    chmod +x /app/cert/initenv.sh
+
 EXPOSE 8080
 
 CMD ["/app/main"]
