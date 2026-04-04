@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: Milestone complete
-last_updated: "2026-04-04T03:24:30Z"
+last_updated: "2026-04-04T07:51:02Z"
 progress:
   total_phases: 5
   completed_phases: 3
@@ -20,7 +20,7 @@ progress:
 - **当前阶段**: Phase 05-deployment-testing
 - **Current Plan**: 2 of 2 in Phase (completed)
 - **Last session**: 2026-04-03T10:56:14Z
-- **Last activity**: 2026-04-04 - Completed quick task 260404-exj: 接入不依赖 Cocos 构建产物的原生微信小游戏运行时链路
+- **Last activity**: 2026-04-04 - Completed quick task 260404-l6c: 完善骨骼动画，角色包括跑、跳、使用武器等功能
 - **Stopped At**: Completed 05-02-PLAN.md
 
 ## 技术栈选型
@@ -57,6 +57,7 @@ progress:
 23. [Phase 05-01] 容器配置: 0.25CPU/0.5GB/固定1实例, Asia/Shanghai时区, multi-stage alpine构建
 24. [Quick 260404-ep0] 为 `frontend` 补齐最小微信小游戏入口文件 `game.json` / `game.js`，纠正此前“入口文件非必需”的错误判断
 25. [Quick 260404-exj] `game.js` 直接加载原生 JS runtime，优先使用 `wx.cloud.callContainer` / `wx.cloud.connectContainer`，默认云配置为 `prod-2g7hirs35f17b2dc / golang-sw1s`
+26. [Quick 260404-l6c] 后端帧输入白名单新增 `jump` / `weapon`，前端以 Spine 动画别名解析驱动跑步、跳跃、武器动作并保留回退渲染
 
 ## 已完成的步骤
 
@@ -85,6 +86,7 @@ Phase 05 部署测试完成
 | 260404-ebu | 适配当前 frontend 项目结构，移除对标准微信小游戏和 game.json 的错误假设（已被 260404-ep0 纠正） | 2026-04-04 | ead7ca4 | [260404-ebu-frontend-game-json](./quick/260404-ebu-frontend-game-json/) |
 | 260404-ep0 | 补齐微信小游戏入口文件并纠正 game.json 相关文档假设 | 2026-04-04 | 8130222 | [260404-ep0-game-json](./quick/260404-ep0-game-json/) |
 | 260404-exj | 接入不依赖 Cocos 构建产物的原生微信小游戏运行时链路 | 2026-04-04 | 1243f1e | [260404-exj-cocos](./quick/260404-exj-cocos/) |
+| 260404-l6c | 完善骨骼动画，角色包括跑、跳、使用武器等功能 | 2026-04-04 | 71b92b8 | [260404-l6c-spine-animation-actions](./quick/260404-l6c-spine-animation-actions/) |
 
 ## Performance Metrics
 
