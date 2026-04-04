@@ -1,15 +1,20 @@
 package api
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
+	"time"
 
 	"github.com/gongxu/wechat-backend/internal/auth"
 	"github.com/gongxu/wechat-backend/internal/db"
 	"github.com/gongxu/wechat-backend/internal/game"
 	"github.com/gongxu/wechat-backend/internal/ws"
 )
+
+const apiRequestTimeout = 8 * time.Second
 
 type LoginRequest struct {
 	Code string `json:"code"`
@@ -68,12 +73,132 @@ func HandleLogin(appID, appSecret string) http.HandlerFunc {
 
 func HandleHealth(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if err := db.DB.Ping(); err != nil {
+	if db.DB == nil {
 		w.WriteHeader(http.StatusServiceUnavailable)
-		json.NewEncoder(w).Encode(map[string]string{"status": "degraded"})
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": "degraded"})
 		return
 	}
-	json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+	if err := db.DB.Ping(); err != nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": "degraded"})
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+}
+
+type bufferedResponseWriter struct {
+	header     http.Header
+	body       bytes.Buffer
+	statusCode int
+}
+
+func newBufferedResponseWriter() *bufferedResponseWriter {
+	return &bufferedResponseWriter{
+		header:     make(http.Header),
+		statusCode: http.StatusOK,
+	}
+}
+
+func (w *bufferedResponseWriter) Header() http.Header {
+	return w.header
+}
+
+func (w *bufferedResponseWriter) WriteHeader(statusCode int) {
+	w.statusCode = statusCode
+}
+
+func (w *bufferedResponseWriter) Write(data []byte) (int, error) {
+	return w.body.Write(data)
+}
+
+func (w *bufferedResponseWriter) FlushTo(dst http.ResponseWriter) {
+	headers := dst.Header()
+	for key := range headers {
+		headers.Del(key)
+	}
+	for key, values := range w.header {
+		for _, value := range values {
+			headers.Add(key, value)
+		}
+	}
+	dst.WriteHeader(w.statusCode)
+	_, _ = dst.Write(w.body.Bytes())
+}
+
+type statusResponseWriter struct {
+	http.ResponseWriter
+	statusCode int
+}
+
+func newStatusResponseWriter(w http.ResponseWriter) *statusResponseWriter {
+	return &statusResponseWriter{
+		ResponseWriter: w,
+		statusCode:     http.StatusOK,
+	}
+}
+
+func (w *statusResponseWriter) WriteHeader(statusCode int) {
+	w.statusCode = statusCode
+	w.ResponseWriter.WriteHeader(statusCode)
+}
+
+func (w *statusResponseWriter) Write(data []byte) (int, error) {
+	if w.statusCode == 0 {
+		w.statusCode = http.StatusOK
+	}
+	return w.ResponseWriter.Write(data)
+}
+
+func withAPILogging(handler http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		startedAt := time.Now()
+		recorder := newStatusResponseWriter(w)
+		handler.ServeHTTP(recorder, r)
+		log.Printf("api request method=%s path=%s status=%d duration=%s remote=%s",
+			r.Method,
+			r.URL.Path,
+			recorder.statusCode,
+			time.Since(startedAt).Round(time.Millisecond),
+			r.RemoteAddr,
+		)
+	})
+}
+
+func withAPITimeout(handler http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), apiRequestTimeout)
+		defer cancel()
+
+		done := make(chan *bufferedResponseWriter, 1)
+		panicChan := make(chan any, 1)
+
+		go func() {
+			recorder := newBufferedResponseWriter()
+			defer func() {
+				if recovered := recover(); recovered != nil {
+					panicChan <- recovered
+				}
+			}()
+			handler.ServeHTTP(recorder, r.WithContext(ctx))
+			done <- recorder
+		}()
+
+		select {
+		case recorder := <-done:
+			recorder.FlushTo(w)
+		case recovered := <-panicChan:
+			panic(recovered)
+		case <-ctx.Done():
+			log.Printf("api timeout method=%s path=%s timeout=%s", r.Method, r.URL.Path, apiRequestTimeout)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusGatewayTimeout)
+			_ = json.NewEncoder(w).Encode(ErrorResponse{Error: "request timeout"})
+		}
+	})
+}
+
+func withAPIMiddleware(handler http.HandlerFunc) http.Handler {
+	return withAPILogging(withAPITimeout(handler))
 }
 
 func RegisterRoutes(mux *http.ServeMux, hub *ws.Hub, appID, appSecret string) {
@@ -84,14 +209,14 @@ func RegisterRoutes(mux *http.ServeMux, hub *ws.Hub, appID, appSecret string) {
 	gm := game.NewGameManager(broadcastFn)
 	hub.SetGameManager(gm)
 
-	mux.HandleFunc("/api/health", HandleHealth)
-	mux.HandleFunc("/api/auth/login", HandleLogin(appID, appSecret))
-	mux.HandleFunc("/api/rooms", HandleListRooms)
-	mux.HandleFunc("POST /api/rooms", RequireAuth(HandleCreateRoom))
-	mux.HandleFunc("GET /api/rooms/{id}", HandleGetRoom)
-	mux.HandleFunc("POST /api/rooms/{id}/join", RequireAuth(HandleJoinRoom(hub)))
-	mux.HandleFunc("POST /api/rooms/{id}/leave", RequireAuth(HandleLeaveRoom(hub)))
-	mux.HandleFunc("PATCH /api/rooms/{id}/status", RequireAuth(HandleUpdateRoomStatus))
-	mux.HandleFunc("POST /api/rooms/{id}/start", RequireAuth(HandleStartGame(hub)))
+	mux.Handle("/api/health", withAPIMiddleware(HandleHealth))
+	mux.Handle("/api/auth/login", withAPIMiddleware(HandleLogin(appID, appSecret)))
+	mux.Handle("/api/rooms", withAPIMiddleware(HandleListRooms))
+	mux.Handle("POST /api/rooms", withAPIMiddleware(RequireAuth(HandleCreateRoom)))
+	mux.Handle("GET /api/rooms/{id}", withAPIMiddleware(HandleGetRoom))
+	mux.Handle("POST /api/rooms/{id}/join", withAPIMiddleware(RequireAuth(HandleJoinRoom(hub))))
+	mux.Handle("POST /api/rooms/{id}/leave", withAPIMiddleware(RequireAuth(HandleLeaveRoom(hub))))
+	mux.Handle("PATCH /api/rooms/{id}/status", withAPIMiddleware(RequireAuth(HandleUpdateRoomStatus)))
+	mux.Handle("POST /api/rooms/{id}/start", withAPIMiddleware(RequireAuth(HandleStartGame(hub))))
 	mux.HandleFunc("/ws", ws.HandleWebSocket(hub))
 }

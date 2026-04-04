@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -38,6 +40,24 @@ type ErrorResponse struct {
 
 const roomDBTimeout = 5 * time.Second
 
+func writeJSONError(w http.ResponseWriter, status int, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(ErrorResponse{Error: message})
+}
+
+func writeRoomServiceError(w http.ResponseWriter, operation string, err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		log.Printf("room api timeout operation=%s err=%v", operation, err)
+		writeJSONError(w, http.StatusGatewayTimeout, "request timeout")
+		return true
+	}
+	return false
+}
+
 func toRoomResponse(room *models.Room) RoomResponse {
 	return RoomResponse{
 		ID:             room.ID,
@@ -67,25 +87,29 @@ func HandleCreateRoom(w http.ResponseWriter, r *http.Request) {
 
 	ownerID, ok := getUserID(r)
 	if !ok {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusUnauthorized)
-		json.NewEncoder(w).Encode(ErrorResponse{Error: "missing auth context"})
+		writeJSONError(w, http.StatusUnauthorized, "missing auth context")
 		return
 	}
+
+	log.Printf("create room start owner_id=%d name=%q max_players=%d", ownerID, req.Name, req.MaxPlayers)
+
 	ctx, cancel := context.WithTimeout(r.Context(), roomDBTimeout)
 	defer cancel()
 
 	room, err := db.GetRoomService().CreateRoom(ctx, ownerID, req.Name, req.MaxPlayers)
 	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(ErrorResponse{Error: err.Error()})
+		if writeRoomServiceError(w, "create_room", err) {
+			return
+		}
+		log.Printf("create room failed owner_id=%d name=%q max_players=%d err=%v", ownerID, req.Name, req.MaxPlayers, err)
+		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
+	log.Printf("create room success owner_id=%d room_id=%d", ownerID, room.ID)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(toRoomResponse(room))
+	_ = json.NewEncoder(w).Encode(toRoomResponse(room))
 }
 
 func HandleGetRoom(w http.ResponseWriter, r *http.Request) {
@@ -107,14 +131,15 @@ func HandleGetRoom(w http.ResponseWriter, r *http.Request) {
 
 	room, err := db.GetRoomService().GetRoom(ctx, roomID)
 	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		json.NewEncoder(w).Encode(ErrorResponse{Error: "room not found"})
+		if writeRoomServiceError(w, "get_room", err) {
+			return
+		}
+		writeJSONError(w, http.StatusNotFound, "room not found")
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(toRoomResponse(room))
+	_ = json.NewEncoder(w).Encode(toRoomResponse(room))
 }
 
 func HandleListRooms(w http.ResponseWriter, r *http.Request) {
@@ -143,9 +168,10 @@ func HandleListRooms(w http.ResponseWriter, r *http.Request) {
 
 	rooms, err := db.GetRoomService().ListRooms(ctx, status, page, pageSize)
 	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(ErrorResponse{Error: "failed to list rooms"})
+		if writeRoomServiceError(w, "list_rooms", err) {
+			return
+		}
+		writeJSONError(w, http.StatusInternalServerError, "failed to list rooms")
 		return
 	}
 
@@ -155,7 +181,7 @@ func HandleListRooms(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(responses)
+	_ = json.NewEncoder(w).Encode(responses)
 }
 
 func HandleJoinRoom(hub *ws.Hub) http.HandlerFunc {
@@ -175,9 +201,7 @@ func HandleJoinRoom(hub *ws.Hub) http.HandlerFunc {
 
 		playerID, ok := getUserID(r)
 		if !ok {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusUnauthorized)
-			json.NewEncoder(w).Encode(ErrorResponse{Error: "missing auth context"})
+			writeJSONError(w, http.StatusUnauthorized, "missing auth context")
 			return
 		}
 
@@ -186,16 +210,17 @@ func HandleJoinRoom(hub *ws.Hub) http.HandlerFunc {
 
 		err = db.GetRoomService().JoinRoom(ctx, roomID, playerID)
 		if err != nil {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusConflict)
-			json.NewEncoder(w).Encode(ErrorResponse{Error: err.Error()})
+			if writeRoomServiceError(w, "join_room", err) {
+				return
+			}
+			writeJSONError(w, http.StatusConflict, err.Error())
 			return
 		}
 
 		room, _ := db.GetRoomService().GetRoom(ctx, roomID)
 		hub.GetBroadcaster().BroadcastPlayerJoined(roomID, playerID, room.CurrentPlayers)
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(toRoomResponse(room))
+		_ = json.NewEncoder(w).Encode(toRoomResponse(room))
 	}
 }
 
@@ -216,9 +241,7 @@ func HandleLeaveRoom(hub *ws.Hub) http.HandlerFunc {
 
 		playerID, ok := getUserID(r)
 		if !ok {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusUnauthorized)
-			json.NewEncoder(w).Encode(ErrorResponse{Error: "missing auth context"})
+			writeJSONError(w, http.StatusUnauthorized, "missing auth context")
 			return
 		}
 
@@ -227,9 +250,10 @@ func HandleLeaveRoom(hub *ws.Hub) http.HandlerFunc {
 
 		err = db.GetRoomService().LeaveRoom(ctx, roomID, playerID)
 		if err != nil {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusInternalServerError)
-			json.NewEncoder(w).Encode(ErrorResponse{Error: err.Error()})
+			if writeRoomServiceError(w, "leave_room", err) {
+				return
+			}
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 
@@ -242,7 +266,7 @@ func HandleLeaveRoom(hub *ws.Hub) http.HandlerFunc {
 		}
 
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
 	}
 }
 
@@ -261,9 +285,10 @@ func HandleStartGame(hub *ws.Hub) http.HandlerFunc {
 
 		room, err := db.GetRoomService().GetRoom(ctx, roomID)
 		if err != nil {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusNotFound)
-			json.NewEncoder(w).Encode(ErrorResponse{Error: "room not found"})
+			if writeRoomServiceError(w, "start_game_get_room", err) {
+				return
+			}
+			writeJSONError(w, http.StatusNotFound, "room not found")
 			return
 		}
 
@@ -283,39 +308,37 @@ func HandleStartGame(hub *ws.Hub) http.HandlerFunc {
 
 		playerIDs, err := db.GetRoomService().GetRoomPlayerIDs(ctx, roomID)
 		if err != nil {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusInternalServerError)
-			json.NewEncoder(w).Encode(ErrorResponse{Error: "failed to get players"})
+			if writeRoomServiceError(w, "start_game_get_players", err) {
+				return
+			}
+			writeJSONError(w, http.StatusInternalServerError, "failed to get players")
 			return
 		}
 
 		err = db.GetRoomService().UpdateRoomStatus(ctx, roomID, models.RoomStatusPlaying)
 		if err != nil {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusInternalServerError)
-			json.NewEncoder(w).Encode(ErrorResponse{Error: "failed to update room status"})
+			if writeRoomServiceError(w, "start_game_update_status", err) {
+				return
+			}
+			writeJSONError(w, http.StatusInternalServerError, "failed to update room status")
 			return
 		}
 
 		gm := hub.GetGameManager()
 		if gm == nil {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusInternalServerError)
-			json.NewEncoder(w).Encode(ErrorResponse{Error: "game manager not initialized"})
+			writeJSONError(w, http.StatusInternalServerError, "game manager not initialized")
 			return
 		}
 
 		if err := gm.StartGame(roomID, playerIDs); err != nil {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusInternalServerError)
-			json.NewEncoder(w).Encode(ErrorResponse{Error: err.Error()})
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 
 		hub.GetBroadcaster().BroadcastRoomStatusChanged(roomID, models.RoomStatusPlaying)
 
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{"status": "playing"})
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": "playing"})
 	}
 }
 
@@ -354,13 +377,14 @@ func HandleUpdateRoomStatus(w http.ResponseWriter, r *http.Request) {
 
 	err = db.GetRoomService().UpdateRoomStatus(ctx, roomID, status)
 	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(ErrorResponse{Error: err.Error()})
+		if writeRoomServiceError(w, "update_room_status", err) {
+			return
+		}
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
 	room, _ := db.GetRoomService().GetRoom(ctx, roomID)
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(toRoomResponse(room))
+	_ = json.NewEncoder(w).Encode(toRoomResponse(room))
 }

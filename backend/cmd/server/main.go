@@ -37,8 +37,12 @@ func main() {
 	api.RegisterRoutes(mux, hub, cfg.WeChatAppID, cfg.WeChatAppSecret)
 
 	server := &http.Server{
-		Addr:    ":" + cfg.ServerPort,
-		Handler: mux,
+		Addr:              ":" + cfg.ServerPort,
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
 	go func() {
