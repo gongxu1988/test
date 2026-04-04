@@ -123,7 +123,7 @@ Repository scan result:
   <files>.planning/phases/03-frontend-ui/03-RESEARCH.md, .planning/phases/05-deployment-testing/05-VERIFICATION.md</files>
   <action>
     修正直接影响后续执行的旧文档：
-    - 在 `.planning/phases/03-frontend-ui/03-RESEARCH.md` 中，把把环境区分或包体优化建立在 `game.json` 上的建议改为基于当前仓库事实的表达：优先引用 Cocos Creator 构建设置、现有 `ServerConfig`、以及微信开发者工具项目配置；如果需要新增入口文件，应标注为“未来显式结构变更”，而不是当前前提
+    - 在 `.planning/phases/03-frontend-ui/03-RESEARCH.md` 中，把环境区分或包体优化建立在 `game.json` 上的建议改为基于当前仓库事实的表达：优先引用 Cocos Creator 构建设置、现有 `ServerConfig`、以及微信开发者工具项目配置；如果需要新增入口文件，应标注为“未来显式结构变更”，而不是当前前提
     - 在 `.planning/phases/05-deployment-testing/05-VERIFICATION.md` 中，把前端上传/验证步骤写清楚：微信开发者工具应直接打开仓库中的 `frontend/` 工程，并以 `project.config.json` / `project.private.config.json` 作为项目配置依据，而不是寻找 `game.json`
     - 明确禁止在本 quick 修复中新增 `game.json`、`game.js`、`app.js`
   </action>
