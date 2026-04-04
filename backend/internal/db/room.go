@@ -3,14 +3,11 @@ package db
 import (
 	"context"
 	"fmt"
-	"sync"
 
 	"github.com/gongxu/wechat-backend/pkg/models"
 )
 
-type RoomService struct {
-	mu sync.RWMutex
-}
+type RoomService struct{}
 
 var roomService *RoomService
 
@@ -30,10 +27,13 @@ func (rs *RoomService) CreateRoom(ctx context.Context, ownerID int64, name strin
 		return nil, fmt.Errorf("max_players must be 2-4")
 	}
 
-	rs.mu.Lock()
-	defer rs.mu.Unlock()
+	tx, err := DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
 
-	result, err := DB.ExecContext(ctx,
+	result, err := tx.ExecContext(ctx,
 		"INSERT INTO rooms (name, owner_id, max_players, current_players, status) VALUES (?, ?, ?, 1, ?)",
 		name, ownerID, maxPlayers, models.RoomStatusWaiting)
 	if err != nil {
@@ -45,10 +45,14 @@ func (rs *RoomService) CreateRoom(ctx context.Context, ownerID int64, name strin
 		return nil, err
 	}
 
-	_, err = DB.ExecContext(ctx,
+	_, err = tx.ExecContext(ctx,
 		"INSERT INTO room_players (room_id, player_id) VALUES (?, ?)",
 		roomID, ownerID)
 	if err != nil {
+		return nil, err
+	}
+
+	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 
@@ -56,9 +60,6 @@ func (rs *RoomService) CreateRoom(ctx context.Context, ownerID int64, name strin
 }
 
 func (rs *RoomService) GetRoom(ctx context.Context, roomID int64) (*models.Room, error) {
-	rs.mu.RLock()
-	defer rs.mu.RUnlock()
-
 	room := &models.Room{}
 	err := DB.QueryRowContext(ctx,
 		"SELECT id, name, owner_id, max_players, current_players, status, created_at, updated_at FROM rooms WHERE id = ?",
@@ -70,12 +71,15 @@ func (rs *RoomService) GetRoom(ctx context.Context, roomID int64) (*models.Room,
 }
 
 func (rs *RoomService) JoinRoom(ctx context.Context, roomID, playerID int64) error {
-	rs.mu.Lock()
-	defer rs.mu.Unlock()
+	tx, err := DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 
 	room := &models.Room{}
-	err := DB.QueryRowContext(ctx,
-		"SELECT id, current_players, max_players, status FROM rooms WHERE id = ?",
+	err = tx.QueryRowContext(ctx,
+		"SELECT id, current_players, max_players, status FROM rooms WHERE id = ? FOR UPDATE",
 		roomID).Scan(&room.ID, &room.CurrentPlayers, &room.MaxPlayers, &room.Status)
 	if err != nil {
 		return err
@@ -88,11 +92,16 @@ func (rs *RoomService) JoinRoom(ctx context.Context, roomID, playerID int64) err
 		return fmt.Errorf("room is full")
 	}
 
-	tx, err := DB.BeginTx(ctx, nil)
+	var existing int
+	err = tx.QueryRowContext(ctx,
+		"SELECT COUNT(1) FROM room_players WHERE room_id = ? AND player_id = ? AND left_at IS NULL",
+		roomID, playerID).Scan(&existing)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	if existing > 0 {
+		return nil
+	}
 
 	_, err = tx.ExecContext(ctx,
 		"INSERT INTO room_players (room_id, player_id) VALUES (?, ?)",
@@ -112,22 +121,19 @@ func (rs *RoomService) JoinRoom(ctx context.Context, roomID, playerID int64) err
 }
 
 func (rs *RoomService) LeaveRoom(ctx context.Context, roomID, playerID int64) error {
-	rs.mu.Lock()
-	defer rs.mu.Unlock()
-
-	room := &models.Room{}
-	err := DB.QueryRowContext(ctx,
-		"SELECT id, owner_id FROM rooms WHERE id = ?",
-		roomID).Scan(&room.ID, &room.OwnerID)
-	if err != nil {
-		return err
-	}
-
 	tx, err := DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+
+	room := &models.Room{}
+	err = tx.QueryRowContext(ctx,
+		"SELECT id, owner_id FROM rooms WHERE id = ? FOR UPDATE",
+		roomID).Scan(&room.ID, &room.OwnerID)
+	if err != nil {
+		return err
+	}
 
 	result, err := tx.ExecContext(ctx,
 		"UPDATE room_players SET left_at = NOW() WHERE room_id = ? AND player_id = ? AND left_at IS NULL",
@@ -164,9 +170,6 @@ func (rs *RoomService) LeaveRoom(ctx context.Context, roomID, playerID int64) er
 }
 
 func (rs *RoomService) ListRooms(ctx context.Context, status string, page, pageSize int) ([]models.Room, error) {
-	rs.mu.RLock()
-	defer rs.mu.RUnlock()
-
 	if page < 1 {
 		page = 1
 	}
@@ -206,9 +209,6 @@ func (rs *RoomService) ListRooms(ctx context.Context, status string, page, pageS
 }
 
 func (rs *RoomService) GetRoomPlayerIDs(ctx context.Context, roomID int64) ([]int64, error) {
-	rs.mu.RLock()
-	defer rs.mu.RUnlock()
-
 	rows, err := DB.QueryContext(ctx,
 		"SELECT player_id FROM room_players WHERE room_id = ? AND left_at IS NULL",
 		roomID)
@@ -229,9 +229,6 @@ func (rs *RoomService) GetRoomPlayerIDs(ctx context.Context, roomID int64) ([]in
 }
 
 func (rs *RoomService) UpdateRoomStatus(ctx context.Context, roomID int64, status string) error {
-	rs.mu.Lock()
-	defer rs.mu.Unlock()
-
 	_, err := DB.ExecContext(ctx,
 		"UPDATE rooms SET status = ? WHERE id = ?",
 		status, roomID)
@@ -239,9 +236,6 @@ func (rs *RoomService) UpdateRoomStatus(ctx context.Context, roomID int64, statu
 }
 
 func (rs *RoomService) CleanupFinishedRooms(ctx context.Context) error {
-	rs.mu.Lock()
-	defer rs.mu.Unlock()
-
 	_, err := DB.ExecContext(ctx,
 		"DELETE FROM rooms WHERE status = ? AND updated_at < DATE_SUB(NOW(), INTERVAL 1 HOUR)",
 		models.RoomStatusFinished)
