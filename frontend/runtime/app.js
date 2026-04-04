@@ -582,6 +582,12 @@ class MiniGameRuntime {
       case 'game_result':
         this.state.game.state = 'finished';
         this.state.game.result = data || null;
+        if (this.state.currentRoom && this.state.currentRoom.id) {
+          this._refreshCurrentRoom(this.state.currentRoom.id);
+        }
+        this.refreshRooms().catch((error) => {
+          this._recordError(error.message || String(error));
+        });
         break;
       case 'room_unsubscribed':
         this.state.currentRoom = null;
@@ -621,7 +627,8 @@ class MiniGameRuntime {
       return;
     }
 
-    if (this.state.game && this.state.game.state && this.state.game.state !== 'idle') {
+    const gameState = this.state.game && this.state.game.state;
+    if (gameState && gameState !== 'idle' && gameState !== 'finished') {
       return;
     }
 

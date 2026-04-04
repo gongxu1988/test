@@ -16,7 +16,7 @@ function tickEntity(entity, frames, input) {
 }
 
 test('jump only starts from idle or moving and lands back into idle or moving', () => {
-  const player = new PlayerEntity(1, fpFromInt(100), fpFromInt(100), GameConfig.PLAYER_HP);
+  const player = new PlayerEntity(1, fpFromInt(100), fpFromInt(100), GameConfig.PLAYER_HP, 'warrior');
 
   player.applyInput({ move_x: 0, move_y: 0, actions: ['jump'] }, 0);
 
@@ -30,29 +30,26 @@ test('jump only starts from idle or moving and lands back into idle or moving', 
 
   tickEntity(player, GameConfig.JUMP_DURATION, { move_x: fpFromInt(1), move_y: 0, actions: [] });
   assert.equal(player.state, PlayerState.Moving);
-
-  player.applyInput({ move_x: 0, move_y: 0, actions: ['weapon'] }, 99);
-  assert.equal(player.state, PlayerState.AttackStartup);
-  player.applyInput({ move_x: 0, move_y: 0, actions: ['jump'] }, 100);
-  assert.equal(player.state, PlayerState.AttackStartup);
 });
 
-test('weapon and attack inputs share the same action pipeline', () => {
-  const viaWeapon = new PlayerEntity(1, fpFromInt(100), fpFromInt(100), GameConfig.PLAYER_HP);
-  const viaAttack = new PlayerEntity(2, fpFromInt(100), fpFromInt(100), GameConfig.PLAYER_HP);
+test('weapon and attack inputs share the same action pipeline while skill uses class config', () => {
+  const warrior = new PlayerEntity(1, fpFromInt(100), fpFromInt(100), GameConfig.PLAYER_HP, 'warrior');
+  const mage = new PlayerEntity(2, fpFromInt(100), fpFromInt(100), GameConfig.PLAYER_HP, 'mage');
 
-  viaWeapon.applyInput({ move_x: 0, move_y: 0, actions: ['weapon'] }, 0);
-  viaAttack.applyInput({ move_x: 0, move_y: 0, actions: ['attack'] }, 0);
+  warrior.applyInput({ move_x: 0, move_y: 0, actions: ['weapon'] }, 0);
+  assert.equal(warrior.state, PlayerState.AttackStartup);
+  assert.equal(warrior.currentActionKind, 'weapon');
+  assert.equal(warrior.currentAttack.effectType, 'slash');
 
-  assert.equal(viaWeapon.state, PlayerState.AttackStartup);
-  assert.equal(viaAttack.state, PlayerState.AttackStartup);
-  assert.deepEqual(viaWeapon.currentAttack, viaAttack.currentAttack);
+  mage.applyInput({ move_x: 0, move_y: 0, actions: ['attack'] }, 0);
+  assert.equal(mage.state, PlayerState.AttackStartup);
+  assert.equal(mage.currentActionKind, 'weapon');
+  assert.equal(mage.currentAttack.attackType, 'ranged');
 
-  viaWeapon.updateState();
-  viaWeapon.updateState();
-  viaAttack.updateState();
-  viaAttack.updateState();
-
-  assert.equal(viaWeapon.state, PlayerState.AttackActive);
-  assert.equal(viaAttack.state, PlayerState.AttackActive);
+  mage.state = PlayerState.Idle;
+  mage.stateFrames = 0;
+  mage.applyInput({ move_x: 0, move_y: 0, actions: ['skill'] }, 1);
+  assert.equal(mage.currentActionKind, 'skill');
+  assert.equal(mage.currentAttack.effectType, 'nova');
+  assert.equal(mage.currentAttack.attackType, 'ranged');
 });

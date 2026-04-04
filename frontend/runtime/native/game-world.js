@@ -25,8 +25,9 @@ class GameWorld {
     this._entities.clear();
     this._events = [];
 
-    (startData.players || []).forEach((player) => {
-      const entity = new PlayerEntity(player.id, player.spawn_x, player.spawn_y, GameConfig.PLAYER_HP);
+    (startData.players || []).forEach((player, index) => {
+      const roleKey = player.role_key || GameConfig.ROLE_ROTATION[index % GameConfig.ROLE_ROTATION.length];
+      const entity = new PlayerEntity(player.id, player.spawn_x, player.spawn_y, GameConfig.PLAYER_HP, roleKey);
       this._entities.set(player.id, entity);
     });
   }
@@ -87,14 +88,26 @@ class GameWorld {
     });
 
     const aliveEntities = this.getAllEntities().filter((entity) => entity.isAlive);
+    const deaths = new Set();
     CombatSystem.resolveAttacks(aliveEntities, this._logicFrame).forEach((hit) => {
       this._events.push({ type: hit.parried ? 'parry' : 'hit', data: hit });
       const target = this._entities.get(hit.targetId);
-      if (target && !target.isAlive) {
+      if (target && !target.isAlive && !deaths.has(hit.targetId)) {
+        deaths.add(hit.targetId);
         this._events.push({
           type: 'death',
           data: { deadId: hit.targetId, killerId: hit.attackerId, frame: this._logicFrame },
         });
+      }
+      if (hit.counterTargetId) {
+        const counterTarget = this._entities.get(hit.counterTargetId);
+        if (counterTarget && !counterTarget.isAlive && !deaths.has(hit.counterTargetId)) {
+          deaths.add(hit.counterTargetId);
+          this._events.push({
+            type: 'death',
+            data: { deadId: hit.counterTargetId, killerId: hit.defenderId, frame: this._logicFrame },
+          });
+        }
       }
     });
 
@@ -129,6 +142,8 @@ class GameWorld {
 
     const players = entities.map((entity, index) => ({
       player_id: entity.playerId,
+      role_key: entity.roleKey,
+      role_label: entity.displayRole,
       rank: index + 1,
       damage_dealt: entity.damageDealt,
       damage_taken: entity.damageTaken,

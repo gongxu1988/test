@@ -30,17 +30,33 @@ class CombatSystem {
           return;
         }
 
+        const blocked = target.state === PlayerState.Blocking;
         const actualDamage = target.takeDamage(attacker.currentAttack.damage, currentFrame);
         if (actualDamage === -1) {
+          const counterDamage = attacker.receiveDirectDamage(target.roleConfig.parryCounterDamage, currentFrame);
           attacker.state = PlayerState.Stunned;
           attacker.stateFrames = 0;
           attacker.currentAttack = null;
+          attacker.currentActionKind = '';
+          target.damageDealt += counterDamage;
+          if (attacker.hp <= 0) {
+            target.kills += 1;
+          }
           results.push({
             attackerId: attacker.playerId,
             targetId: target.playerId,
+            defenderId: target.playerId,
             damage: 0,
             parried: true,
             blocked: false,
+            attackKind: attacker.currentActionKind || 'weapon',
+            attackType: attacker.currentAttack ? attacker.currentAttack.attackType : 'melee',
+            effectType: attacker.currentAttack ? attacker.currentAttack.effectType : 'slash',
+            attackerRoleKey: attacker.roleKey,
+            defenderRoleKey: target.roleKey,
+            counterDamage,
+            counterTargetId: attacker.playerId,
+            countered: counterDamage > 0,
           });
         } else {
           attacker.damageDealt += actualDamage;
@@ -50,9 +66,18 @@ class CombatSystem {
           results.push({
             attackerId: attacker.playerId,
             targetId: target.playerId,
+            defenderId: target.playerId,
             damage: actualDamage,
             parried: false,
-            blocked: target.state === PlayerState.Blocking,
+            blocked,
+            attackKind: attacker.currentActionKind || 'weapon',
+            attackType: attacker.currentAttack.attackType,
+            effectType: attacker.currentAttack.effectType,
+            attackerRoleKey: attacker.roleKey,
+            defenderRoleKey: target.roleKey,
+            counterDamage: 0,
+            counterTargetId: 0,
+            countered: false,
           });
         }
 

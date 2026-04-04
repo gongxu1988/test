@@ -17,16 +17,19 @@ const PlayerState = {
 };
 
 class PlayerEntity {
-  constructor(playerId, spawnX, spawnY, hp) {
+  constructor(playerId, spawnX, spawnY, hp, roleKey) {
     this.playerId = playerId;
     this.posX = spawnX;
     this.posY = spawnY;
     this.facingRight = true;
     this.hp = hp;
+    this.roleKey = roleKey || GameConfig.ROLE_ROTATION[0];
+    this.roleConfig = GameConfig.ROLE_CONFIGS[this.roleKey] || GameConfig.ROLE_CONFIGS.warrior;
     this.state = PlayerState.Idle;
     this.stateFrames = 0;
     this.isInvincible = false;
     this.currentAttack = null;
+    this.currentActionKind = '';
     this.blockStartFrame = -1;
     this.damageDealt = 0;
     this.damageTaken = 0;
@@ -39,6 +42,10 @@ class PlayerEntity {
 
   get isAlive() {
     return this.state !== PlayerState.Dead;
+  }
+
+  get displayRole() {
+    return this.roleConfig.label;
   }
 
   applyInput(input, currentFrame) {
@@ -55,6 +62,9 @@ class PlayerEntity {
         case 'attack':
         case 'weapon':
           this._tryAttack();
+          break;
+        case 'skill':
+          this._trySkill();
           break;
         case 'jump':
           this._tryJump(moveX, moveY);
@@ -129,6 +139,7 @@ class PlayerEntity {
           this.state = PlayerState.Idle;
           this.stateFrames = 0;
           this.currentAttack = null;
+          this.currentActionKind = '';
         }
         break;
       case PlayerState.Jumping:
@@ -175,22 +186,35 @@ class PlayerEntity {
       }
     }
 
-    this.hp -= actualDamage;
-    this.damageTaken += actualDamage;
-
-    if (this.hp <= 0) {
-      this.hp = 0;
-      this.state = PlayerState.Dead;
-      this.deathFrame = currentFrame;
+    if (!wasParried) {
+      this._applyDamage(actualDamage, currentFrame);
     }
 
     return wasParried ? -1 : actualDamage;
+  }
+
+  receiveDirectDamage(damage, currentFrame) {
+    if (this.state === PlayerState.Dead || damage <= 0) {
+      return 0;
+    }
+    this._applyDamage(damage, currentFrame);
+    return damage;
   }
 
   stopBlocking() {
     if (this.state === PlayerState.Blocking) {
       this.state = PlayerState.Idle;
       this.stateFrames = 0;
+    }
+  }
+
+  _applyDamage(damage, currentFrame) {
+    this.hp -= damage;
+    this.damageTaken += damage;
+    if (this.hp <= 0) {
+      this.hp = 0;
+      this.state = PlayerState.Dead;
+      this.deathFrame = currentFrame;
     }
   }
 
@@ -208,7 +232,18 @@ class PlayerEntity {
     }
     this.state = PlayerState.AttackStartup;
     this.stateFrames = 0;
-    this.currentAttack = GameConfig.WEAPON_SLASH || GameConfig.ATTACK_SLASH;
+    this.currentAttack = this.roleConfig.weaponAttack;
+    this.currentActionKind = this.currentAttack.kind;
+  }
+
+  _trySkill() {
+    if (!this._canAct()) {
+      return;
+    }
+    this.state = PlayerState.AttackStartup;
+    this.stateFrames = 0;
+    this.currentAttack = this.roleConfig.skillAttack;
+    this.currentActionKind = this.currentAttack.kind;
   }
 
   _tryJump(moveX, moveY) {

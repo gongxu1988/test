@@ -81,6 +81,7 @@ function resolveAnimationCatalog(available, aliases) {
   }
 
   return {
+    available,
     idle,
     run,
     jump,
@@ -121,6 +122,15 @@ function getEntityAnimationSpec(entity, resolved, instance) {
     yOffset: computeAirborneOffset(entity),
   };
 
+  function resolveAttackPhase(phaseName) {
+    const phases = entity && entity.currentAttack && entity.currentAttack.animationPhases;
+    if (phases && phases[phaseName] && phases[phaseName].length > 0) {
+      return pickFirstAvailable(resolved.available, phases[phaseName], resolved.idle);
+    }
+    const variant = resolved.attackVariants[instance.attackVariantIndex < 0 ? 0 : instance.attackVariantIndex] || resolved.attackVariants[0];
+    return variant[phaseName];
+  }
+
   switch (entity.state) {
     case 'moving':
       spec.name = resolved.run;
@@ -136,20 +146,22 @@ function getEntityAnimationSpec(entity, resolved, instance) {
       spec.timeScale = 2.1;
       return spec;
     case 'attack_startup':
-      instance.attackVariantIndex = (instance.attackVariantIndex + 1) % resolved.attackVariants.length;
-      spec.name = resolved.attackVariants[instance.attackVariantIndex].startup;
+      if (!entity.currentAttack || !entity.currentAttack.animationPhases || !entity.currentAttack.animationPhases.startup.length) {
+        instance.attackVariantIndex = (instance.attackVariantIndex + 1) % resolved.attackVariants.length;
+      }
+      spec.name = resolveAttackPhase('startup');
       spec.loop = false;
-      spec.timeScale = 1.35;
+      spec.timeScale = entity.currentActionKind === 'skill' ? 1.15 : 1.35;
       return spec;
     case 'attack_active':
-      spec.name = resolved.attackVariants[instance.attackVariantIndex].active;
+      spec.name = resolveAttackPhase('active');
       spec.loop = false;
-      spec.timeScale = 1.5;
+      spec.timeScale = entity.currentActionKind === 'skill' ? 1.2 : 1.5;
       return spec;
     case 'attack_recovery':
-      spec.name = resolved.attackVariants[instance.attackVariantIndex].recovery;
+      spec.name = resolveAttackPhase('recovery');
       spec.loop = false;
-      spec.timeScale = 1.25;
+      spec.timeScale = entity.currentActionKind === 'skill' ? 1.05 : 1.25;
       return spec;
     case 'stunned':
       spec.name = resolved.hurt;

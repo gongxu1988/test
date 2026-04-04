@@ -12,6 +12,7 @@ import (
 	"github.com/gongxu/wechat-backend/internal/db"
 	"github.com/gongxu/wechat-backend/internal/game"
 	"github.com/gongxu/wechat-backend/internal/ws"
+	"github.com/gongxu/wechat-backend/pkg/models"
 )
 
 const apiRequestTimeout = 8 * time.Second
@@ -201,12 +202,66 @@ func withAPIMiddleware(handler http.HandlerFunc) http.Handler {
 	return withAPILogging(withAPITimeout(handler))
 }
 
+type roomCleanupStore interface {
+	GetRoom(ctx context.Context, roomID int64) (*models.Room, error)
+	UpdateRoomStatus(ctx context.Context, roomID int64, status string) error
+}
+
+type roomCleanupBroadcaster interface {
+	BroadcastRoomClosed(roomID int64)
+	BroadcastRoomStatusChanged(roomID int64, status string)
+}
+
+type roomGameStopper interface {
+	StopGame(roomID int64)
+}
+
+func cleanupRoomAfterGame(ctx context.Context, roomID int64, store roomCleanupStore, broadcaster roomCleanupBroadcaster, gm roomGameStopper) {
+	if gm != nil {
+		defer gm.StopGame(roomID)
+	}
+
+	if store == nil || broadcaster == nil {
+		return
+	}
+
+	room, err := store.GetRoom(ctx, roomID)
+	if err != nil {
+		broadcaster.BroadcastRoomClosed(roomID)
+		return
+	}
+
+	if room.CurrentPlayers <= 0 || room.Status == models.RoomStatusFinished {
+		broadcaster.BroadcastRoomClosed(roomID)
+		return
+	}
+
+	if room.Status != models.RoomStatusPlaying {
+		return
+	}
+
+	if err := store.UpdateRoomStatus(ctx, roomID, models.RoomStatusWaiting); err != nil {
+		log.Printf("game cleanup update room status failed: room_id=%d err=%v", roomID, err)
+		return
+	}
+
+	broadcaster.BroadcastRoomStatusChanged(roomID, models.RoomStatusWaiting)
+}
+
 func RegisterRoutes(mux *http.ServeMux, hub *ws.Hub, appID, appSecret string) {
 	broadcaster := hub.GetBroadcaster()
+	var gm *game.GameManager
 	broadcastFn := func(roomID int64, msgType string, data any) {
 		broadcaster.BroadcastGameEvent(roomID, msgType, data)
+		if msgType == "game_over" {
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), roomDBTimeout)
+				defer cancel()
+				cleanupRoomAfterGame(ctx, roomID, db.GetRoomService(), broadcaster, gm)
+			}()
+		}
 	}
-	gm := game.NewGameManager(broadcastFn)
+	gm = game.NewGameManager(broadcastFn)
 	hub.SetGameManager(gm)
 
 	mux.Handle("/api/health", withAPIMiddleware(HandleHealth))

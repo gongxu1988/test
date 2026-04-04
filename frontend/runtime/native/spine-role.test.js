@@ -42,7 +42,7 @@ test('resolveAnimationCatalog falls back safely when aliases are missing', () =>
 
 test('animation spec exposes airborne offset and non-looping weapon clips', () => {
   const resolved = resolveAnimationCatalog(
-    new Set(['idle', 'climbdown', 'weaponskill02_1', 'weaponskill02_2', 'weaponskill02_3']),
+    new Set(['idle', 'climbdown', 'weaponskill02_1', 'weaponskill02_2', 'weaponskill02_3', 'weaponskill05_123']),
     config.getRoleSpineAnimationAliases()
   );
   const instance = { attackVariantIndex: -1 };
@@ -53,10 +53,32 @@ test('animation spec exposes airborne offset and non-looping weapon clips', () =
   assert.ok(jumpSpec.yOffset > 0);
   assert.ok(computeAirborneOffset({ state: 'jumping', stateFrames: 2 }) > 0);
 
-  const startupSpec = getEntityAnimationSpec({ state: 'attack_startup', stateFrames: 0 }, resolved, instance);
-  const activeSpec = getEntityAnimationSpec({ state: 'attack_active', stateFrames: 1 }, resolved, instance);
+  const startupSpec = getEntityAnimationSpec({
+    state: 'attack_startup',
+    stateFrames: 0,
+    currentActionKind: 'weapon',
+    currentAttack: {
+      animationPhases: {
+        startup: ['weaponskill02_1'],
+        active: ['weaponskill02_2'],
+        recovery: ['weaponskill02_3'],
+      },
+    },
+  }, resolved, instance);
+  const activeSpec = getEntityAnimationSpec({
+    state: 'attack_active',
+    stateFrames: 1,
+    currentActionKind: 'skill',
+    currentAttack: {
+      animationPhases: {
+        startup: ['weaponskill05_123'],
+        active: ['weaponskill05_123'],
+        recovery: ['idle'],
+      },
+    },
+  }, resolved, instance);
 
   assert.equal(startupSpec.name, 'weaponskill02_1');
-  assert.equal(activeSpec.name, 'weaponskill02_2');
+  assert.equal(activeSpec.name, 'weaponskill05_123');
   assert.equal(activeSpec.loop, false);
 });

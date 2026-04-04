@@ -3,6 +3,7 @@ package ws
 import (
 	"context"
 	"encoding/json"
+	"log"
 	"sync"
 	"time"
 
@@ -210,15 +211,37 @@ func (h *Hub) HandleDisconnect(client *Client) {
 	}
 
 	room, err := db.GetRoomService().GetRoom(ctx, roomID)
-	if err == nil {
-		h.broadcaster.BroadcastPlayerLeft(roomID, userID, room.CurrentPlayers)
-		if room.Status == models.RoomStatusFinished {
-			h.broadcaster.BroadcastRoomClosed(roomID)
-		}
-	} else {
-		h.broadcaster.BroadcastRoomClosed(roomID)
-	}
+	h.FinalizeRoomAfterPlayerLeft(ctx, roomID, userID, room, err)
 
 	h.broadcaster.Unsubscribe(roomID, client)
 	client.SetRoomID(0)
+}
+
+func (h *Hub) FinalizeRoomAfterPlayerLeft(ctx context.Context, roomID int64, playerID int64, room *models.Room, roomErr error) {
+	if roomErr != nil {
+		if h.gameManager != nil {
+			h.gameManager.StopGame(roomID)
+		}
+		h.broadcaster.BroadcastRoomClosed(roomID)
+		return
+	}
+
+	h.broadcaster.BroadcastPlayerLeft(roomID, playerID, room.CurrentPlayers)
+
+	switch room.Status {
+	case models.RoomStatusPlaying:
+		if h.gameManager != nil {
+			h.gameManager.StopGame(roomID)
+		}
+		if err := db.GetRoomService().UpdateRoomStatus(ctx, roomID, models.RoomStatusWaiting); err != nil {
+			log.Printf("room leave recovery update failed: room_id=%d err=%v", roomID, err)
+			return
+		}
+		h.broadcaster.BroadcastRoomStatusChanged(roomID, models.RoomStatusWaiting)
+	case models.RoomStatusFinished:
+		if h.gameManager != nil {
+			h.gameManager.StopGame(roomID)
+		}
+		h.broadcaster.BroadcastRoomClosed(roomID)
+	}
 }

@@ -35,6 +35,7 @@ class MiniGameRenderer {
 
     this._input = new InputManager();
     this._spineRole = null;
+    this._entityEffectCache = new Map();
     this._battle = {
       active: false,
       roomId: 0,
@@ -46,9 +47,11 @@ class MiniGameRenderer {
       countdown: 0,
       result: null,
       damageTexts: [],
+      effects: [],
       cooldowns: {
         attackUntil: 0,
         weaponUntil: 0,
+        skillUntil: 0,
         jumpUntil: 0,
         dodgeUntil: 0,
       },
@@ -167,6 +170,10 @@ class MiniGameRenderer {
     }
 
     this._battle.damageTexts = this._battle.damageTexts.filter((item) => item.until > timestamp);
+    this._battle.effects = (this._battle.effects || []).filter((item) => item.until > timestamp);
+    if (this._battle.active && this._battle.world) {
+      this._syncActionEffects();
+    }
   }
 
   _draw() {
@@ -404,10 +411,12 @@ class MiniGameRenderer {
 
         ctx.fillStyle = '#f8fafc';
         ctx.font = '12px sans-serif';
-        ctx.fillText(`P${entity.playerId}`, position.x - 12, position.y - 20);
+        ctx.fillText(`${entity.roleConfig.shortLabel} P${entity.playerId}`, position.x - 18, position.y - 20);
         this._drawMiniHp(position.x - 18, position.y + 18, 36, entity.hp / GameConfig.PLAYER_HP, entity.playerId === battle.localPlayerId);
       });
     }
+
+    this._drawBattleEffects(arena);
 
     battle.damageTexts.forEach((item) => {
       const life = Math.max(0, item.until - now());
@@ -427,7 +436,7 @@ class MiniGameRenderer {
   _drawBattleHud(battle, localPlayer, arena) {
     const ctx = this.ctx;
     const panelY = arena.y + arena.h + 16;
-    this._drawCard(20, panelY, this.width - 40, 110, '#13253d');
+    this._drawCard(20, panelY, this.width - 40, 132, '#13253d');
     ctx.fillStyle = '#f8fafc';
     ctx.font = 'bold 17px sans-serif';
     ctx.fillText('战斗信息', 34, panelY + 26);
@@ -435,14 +444,17 @@ class MiniGameRenderer {
     ctx.font = '13px sans-serif';
     ctx.fillText(`逻辑帧: ${battle.world ? battle.world.logicFrame : 0}`, 34, panelY + 50);
     ctx.fillText(`玩家状态: ${localPlayer ? localPlayer.state : '-'}`, 34, panelY + 72);
-    ctx.fillText(`生命值: ${localPlayer ? localPlayer.hp : '-'}`, 34, panelY + 94);
+    ctx.fillText(`职业: ${localPlayer ? localPlayer.displayRole : '-'}`, 34, panelY + 94);
+    ctx.fillText(`生命值: ${localPlayer ? localPlayer.hp : '-'}`, 34, panelY + 116);
 
     const rightX = this.width / 2 + 14;
     const weaponUntil = battle.cooldowns.weaponUntil || battle.cooldowns.attackUntil;
+    const skillUntil = battle.cooldowns.skillUntil || 0;
     const jumpUntil = battle.cooldowns.jumpUntil || battle.cooldowns.dodgeUntil;
     ctx.fillText(`武器冷却: ${Math.max(0, Math.ceil((weaponUntil - now()) / 100) / 10)}s`, rightX, panelY + 50);
-    ctx.fillText(`跳跃冷却: ${Math.max(0, Math.ceil((jumpUntil - now()) / 100) / 10)}s`, rightX, panelY + 72);
-    ctx.fillText(`阶段: ${battle.phase}`, rightX, panelY + 94);
+    ctx.fillText(`技能冷却: ${Math.max(0, Math.ceil((skillUntil - now()) / 100) / 10)}s`, rightX, panelY + 72);
+    ctx.fillText(`跳跃冷却: ${Math.max(0, Math.ceil((jumpUntil - now()) / 100) / 10)}s`, rightX, panelY + 94);
+    ctx.fillText(`阶段: ${battle.phase}`, rightX, panelY + 116);
   }
 
   _drawBattleControls() {
@@ -612,8 +624,33 @@ class MiniGameRenderer {
     frameSync.on('frame', () => {
       this._battle.phase = 'playing';
     });
-    frameSync.on('hit', (hit) => this._pushDamageText(hit.targetId, hit.damage > 0 ? `-${hit.damage}` : '挡', hit.parried ? '#fbbf24' : '#fca5a5'));
-    frameSync.on('parry', (hit) => this._pushDamageText(hit.targetId, '破招', '#fde68a'));
+    frameSync.on('hit', (hit) => {
+      this._pushDamageText(hit.targetId, hit.damage > 0 ? `-${hit.damage}` : '挡', hit.parried ? '#fbbf24' : '#fca5a5');
+      this._pushCombatEffect({
+        type: hit.effectType || 'impact',
+        playerId: hit.targetId,
+        roleKey: hit.attackerRoleKey,
+        until: now() + 320,
+      });
+    });
+    frameSync.on('parry', (hit) => {
+      this._pushDamageText(hit.targetId, '盾反', '#fde68a');
+      if (hit.counterDamage > 0 && hit.counterTargetId) {
+        this._pushDamageText(hit.counterTargetId, `-${hit.counterDamage}`, '#fbbf24');
+      }
+      this._pushCombatEffect({
+        type: 'parryShield',
+        playerId: hit.defenderId || hit.targetId,
+        roleKey: hit.defenderRoleKey,
+        until: now() + 400,
+      });
+      this._pushCombatEffect({
+        type: 'counterBurst',
+        playerId: hit.counterTargetId || hit.attackerId,
+        roleKey: hit.defenderRoleKey,
+        until: now() + 380,
+      });
+    });
     frameSync.on('player_dead', (data) => this._pushDamageText(data.deadId, '击倒', '#ffffff'));
     frameSync.on('game_over', () => {
       this._battle.phase = 'finished';
@@ -631,10 +668,13 @@ class MiniGameRenderer {
     this._battle.countdown = 3;
     this._battle.result = null;
     this._battle.damageTexts = [];
+    this._battle.effects = [];
     this._battle.cooldowns.attackUntil = 0;
     this._battle.cooldowns.weaponUntil = 0;
+    this._battle.cooldowns.skillUntil = 0;
     this._battle.cooldowns.jumpUntil = 0;
     this._battle.cooldowns.dodgeUntil = 0;
+    this._entityEffectCache.clear();
     this._input.reset();
   }
 
@@ -652,13 +692,16 @@ class MiniGameRenderer {
     this._battle.countdown = 0;
     this._battle.result = null;
     this._battle.damageTexts = [];
+    this._battle.effects = [];
     this._battle.cooldowns.attackUntil = 0;
     this._battle.cooldowns.weaponUntil = 0;
+    this._battle.cooldowns.skillUntil = 0;
     this._battle.cooldowns.jumpUntil = 0;
     this._battle.cooldowns.dodgeUntil = 0;
     this._joystickTouchId = null;
     this._blockTouchId = null;
     this._joystickVector = { x: 0, y: 0 };
+    this._entityEffectCache.clear();
     this._input.reset();
   }
 
@@ -802,6 +845,7 @@ class MiniGameRenderer {
   _getBattleButtons() {
     const y = this.height - 94;
     const weaponUntil = this._battle.cooldowns.weaponUntil || this._battle.cooldowns.attackUntil;
+    const skillUntil = this._battle.cooldowns.skillUntil || 0;
     const jumpUntil = this._battle.cooldowns.jumpUntil || this._battle.cooldowns.dodgeUntil;
 
     return [
@@ -820,15 +864,31 @@ class MiniGameRenderer {
           const until = now() + 600;
           this._battle.cooldowns.attackUntil = until;
           this._battle.cooldowns.weaponUntil = until;
-          this._input.triggerAction('attack');
+          this._input.triggerAction('weapon');
+        },
+      },
+      {
+        id: 'skill',
+        label: '技',
+        cx: this.width - 138,
+        cy: y - 28,
+        radius: 24,
+        color: '#7c3aed',
+        disabled: () => skillUntil > now(),
+        onPress: () => {
+          if (skillUntil > now()) {
+            return;
+          }
+          this._battle.cooldowns.skillUntil = now() + 1400;
+          this._input.triggerAction('skill');
         },
       },
       {
         id: 'jump',
         label: '跳',
-        cx: this.width - 138,
-        cy: y + 26,
-        radius: 24,
+        cx: this.width - 196,
+        cy: y + 4,
+        radius: 22,
         color: '#2563eb',
         disabled: () => jumpUntil > now(),
         onPress: () => {
@@ -837,15 +897,14 @@ class MiniGameRenderer {
           }
           const until = now() + 1000;
           this._battle.cooldowns.jumpUntil = until;
-          this._battle.cooldowns.dodgeUntil = until;
-          this._input.triggerAction('dodge');
+          this._input.triggerAction('jump');
         },
       },
       {
         id: 'block',
         label: '挡',
-        cx: this.width - 196,
-        cy: y - 4,
+        cx: this.width - 138,
+        cy: y + 34,
         radius: 24,
         color: '#0f766e',
         onPress: () => {
@@ -875,6 +934,130 @@ class MiniGameRenderer {
       x: arena.x + (fpToFloat(posX) / mapWidth) * arena.w,
       y: arena.y + arena.h - (fpToFloat(posY) / mapHeight) * arena.h,
     };
+  }
+
+  _syncActionEffects() {
+    const world = this._battle.world;
+    const activeIds = new Set();
+    world.getAllEntities().forEach((entity) => {
+      activeIds.add(entity.playerId);
+      const signature = `${entity.state}:${entity.currentActionKind}:${entity.currentAttack ? entity.currentAttack.effectType : ''}`;
+      const previous = this._entityEffectCache.get(entity.playerId);
+      if (previous !== signature) {
+        this._entityEffectCache.set(entity.playerId, signature);
+        if (entity.state === 'jumping') {
+          this._pushCombatEffect({ type: 'jumpRing', playerId: entity.playerId, roleKey: entity.roleKey, until: now() + 320 });
+        } else if (entity.state === 'dodging') {
+          this._pushCombatEffect({ type: 'dashTrail', playerId: entity.playerId, roleKey: entity.roleKey, until: now() + 220 });
+        } else if (entity.state === 'blocking') {
+          this._pushCombatEffect({ type: 'guardAura', playerId: entity.playerId, roleKey: entity.roleKey, until: now() + 260 });
+        } else if (entity.state === 'attack_startup') {
+          this._pushCombatEffect({
+            type: entity.currentActionKind === 'skill' ? 'skillCast' : 'weaponCast',
+            playerId: entity.playerId,
+            roleKey: entity.roleKey,
+            until: now() + 280,
+          });
+        } else if (entity.state === 'attack_active' && entity.currentAttack) {
+          this._pushCombatEffect({
+            type: entity.currentAttack.effectType,
+            playerId: entity.playerId,
+            roleKey: entity.roleKey,
+            attackType: entity.currentAttack.attackType,
+            until: now() + 280,
+          });
+        }
+      }
+    });
+
+    Array.from(this._entityEffectCache.keys()).forEach((playerId) => {
+      if (!activeIds.has(playerId)) {
+        this._entityEffectCache.delete(playerId);
+      }
+    });
+  }
+
+  _pushCombatEffect(effect) {
+    this._battle.effects.push(Object.assign({ startedAt: now() }, effect));
+  }
+
+  _drawBattleEffects(arena) {
+    const ctx = this.ctx;
+    (this._battle.effects || []).forEach((effect) => {
+      const entity = effect.playerId && this._battle.world ? this._battle.world.getEntity(effect.playerId) : null;
+      const position = entity ? this._mapToArena(entity.posX, entity.posY, arena) : { x: effect.x || 0, y: effect.y || 0 };
+      const role = GameConfig.ROLE_CONFIGS[effect.roleKey] || GameConfig.ROLE_CONFIGS.warrior;
+      const progress = Math.min(1, Math.max(0, (now() - effect.startedAt) / Math.max(1, effect.until - effect.startedAt)));
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.12, 1 - progress);
+      ctx.strokeStyle = role.colors.accent;
+      ctx.fillStyle = role.colors.primary;
+      ctx.lineWidth = 2;
+
+      switch (effect.type) {
+        case 'jumpRing':
+        case 'guardAura':
+        case 'parryShield':
+          ctx.beginPath();
+          ctx.arc(position.x, position.y - 6, 14 + progress * 16, 0, Math.PI * 2);
+          ctx.stroke();
+          break;
+        case 'dashTrail':
+          ctx.beginPath();
+          ctx.moveTo(position.x - 18, position.y + 4);
+          ctx.lineTo(position.x + 18, position.y - 6);
+          ctx.stroke();
+          break;
+        case 'skillCast':
+          ctx.beginPath();
+          ctx.arc(position.x, position.y - 20, 10 + progress * 12, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(position.x, position.y - 20, 2 + progress * 5, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        case 'slash':
+        case 'weaponCast':
+          ctx.beginPath();
+          ctx.arc(position.x, position.y - 6, 20 + progress * 8, Math.PI * 1.1, Math.PI * 1.85);
+          ctx.stroke();
+          break;
+        case 'shockwave':
+        case 'nova':
+          ctx.beginPath();
+          ctx.arc(position.x, position.y - 6, 12 + progress * 22, 0, Math.PI * 2);
+          ctx.stroke();
+          break;
+        case 'bolt':
+        case 'arrow':
+        case 'volley': {
+          const entityDirection = entity && entity.facingRight ? 1 : -1;
+          const tipX = position.x + entityDirection * (effect.type === 'volley' ? 56 : 40);
+          const tipY = position.y - 12;
+          ctx.beginPath();
+          ctx.moveTo(position.x, position.y - 18);
+          ctx.lineTo(tipX, tipY);
+          ctx.stroke();
+          if (effect.type === 'volley') {
+            ctx.beginPath();
+            ctx.moveTo(position.x, position.y - 18);
+            ctx.lineTo(tipX, tipY - 12);
+            ctx.moveTo(position.x, position.y - 18);
+            ctx.lineTo(tipX, tipY + 12);
+            ctx.stroke();
+          }
+          break;
+        }
+        case 'counterBurst':
+        case 'impact':
+        default:
+          ctx.beginPath();
+          ctx.arc(position.x, position.y - 10, 8 + progress * 10, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+      }
+      ctx.restore();
+    });
   }
 
   _clampArenaPosition(position, arena, padding) {

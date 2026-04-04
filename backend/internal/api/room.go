@@ -258,14 +258,7 @@ func HandleLeaveRoom(hub *ws.Hub) http.HandlerFunc {
 		}
 
 		room, roomErr := db.GetRoomService().GetRoom(ctx, roomID)
-		if roomErr == nil {
-			hub.GetBroadcaster().BroadcastPlayerLeft(roomID, playerID, room.CurrentPlayers)
-			if room.Status == models.RoomStatusFinished {
-				hub.GetBroadcaster().BroadcastRoomClosed(roomID)
-			}
-		} else {
-			hub.GetBroadcaster().BroadcastRoomClosed(roomID)
-		}
+		hub.FinalizeRoomAfterPlayerLeft(ctx, roomID, playerID, room, roomErr)
 
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
@@ -333,6 +326,9 @@ func HandleStartGame(hub *ws.Hub) http.HandlerFunc {
 		}
 
 		if err := gm.StartGame(roomID, playerIDs); err != nil {
+			if rollbackErr := db.GetRoomService().UpdateRoomStatus(ctx, roomID, models.RoomStatusWaiting); rollbackErr != nil {
+				log.Printf("start game rollback failed: room_id=%d err=%v", roomID, rollbackErr)
+			}
 			writeJSONError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
