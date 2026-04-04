@@ -8,10 +8,10 @@ import (
 )
 
 var spawnPositions = [][2]int{
-	{180000, 220000},
-	{1080000, 220000},
-	{340000, 140000},
-	{920000, 140000},
+	{260000, 440000},
+	{1660000, 440000},
+	{560000, 260000},
+	{1360000, 260000},
 }
 
 var weaponRotation = []struct {
@@ -71,8 +71,8 @@ func (gm *GameManager) StartGame(roomID int64, playerIDs []int64) error {
 	gm.broadcastFn(roomID, "game_start", map[string]any{
 		"seed":       seed,
 		"players":    players,
-		"map_width":  1280000,
-		"map_height": 360000,
+		"map_width":  1920000,
+		"map_height": 720000,
 	})
 
 	session.Start()

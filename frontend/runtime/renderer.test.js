@@ -117,8 +117,20 @@ test('battle buttons expose large attack button and staggered side actions', () 
     ['block', false],
   ]);
   assert.ok(buttons[0].radius > buttons[1].radius);
-  assert.ok(buttons[3].cy < buttons[0].cy);
   assert.ok(buttons[5].cx > buttons[0].cx);
+  const bounds = buttons.reduce((box, button) => ({
+    minX: Math.min(box.minX, button.cx - button.radius),
+    maxX: Math.max(box.maxX, button.cx + button.radius),
+    minY: Math.min(box.minY, button.cy - button.radius),
+    maxY: Math.max(box.maxY, button.cy + button.radius),
+  }), {
+    minX: Number.POSITIVE_INFINITY,
+    maxX: Number.NEGATIVE_INFINITY,
+    minY: Number.POSITIVE_INFINITY,
+    maxY: Number.NEGATIVE_INFINITY,
+  });
+  assert.ok(bounds.maxX - bounds.minX <= 160);
+  assert.ok(bounds.maxY - bounds.minY <= 130);
 });
 
 test('battle touch handling triggers manual skills and releases held block', () => {
@@ -215,11 +227,13 @@ test('battle HUD, effects and teardown track role skill and shield-counter state
 
   renderer._drawBattleHud(renderer._battle, renderer._battle.world.localPlayer, { y: 84, h: 280 });
   renderer._syncActionEffects();
+  renderer._previewLocalAction('block', '盾');
   renderer._previewLocalAction('skill1', '技1');
 
   assert.ok(renderer.ctx.texts.some((text) => text.indexOf('技1 ') >= 0));
   assert.ok(renderer.ctx.texts.some((text) => text.indexOf('装配 法师 / 魔杖') >= 0));
   assert.ok(renderer._battle.effects.some((effect) => effect.type === 'nova'));
+  assert.ok(renderer._battle.effects.some((effect) => effect.type === 'shieldGuard'));
   assert.ok(renderer._battle.damageTexts.some((item) => item.text === '技1'));
 
   renderer._pushCombatEffect({ type: 'parryShield', playerId: 1, roleKey: 'mage', until: Date.now() + 100 });

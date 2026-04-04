@@ -97,6 +97,7 @@ const WEAPON_CONFIGS = Object.freeze({
     shortLabel: '剑',
     roleKey: 'warrior',
     ranged: false,
+    effectColor: '#fb923c',
     weaponAttack: createAttack({
       kind: 'weapon',
       actionKey: 'weapon',
@@ -184,6 +185,7 @@ const WEAPON_CONFIGS = Object.freeze({
     shortLabel: '杖',
     roleKey: 'mage',
     ranged: true,
+    effectColor: '#60a5fa',
     weaponAttack: createAttack({
       kind: 'weapon',
       actionKey: 'weapon',
@@ -271,6 +273,7 @@ const WEAPON_CONFIGS = Object.freeze({
     shortLabel: '弓',
     roleKey: 'archer',
     ranged: true,
+    effectColor: '#4ade80',
     weaponAttack: createAttack({
       kind: 'weapon',
       actionKey: 'weapon',
@@ -358,6 +361,7 @@ const WEAPON_CONFIGS = Object.freeze({
     shortLabel: '拳',
     roleKey: 'warrior',
     ranged: false,
+    effectColor: '#facc15',
     weaponAttack: createAttack({
       kind: 'weapon',
       actionKey: 'weapon',
@@ -463,8 +467,8 @@ const GameConfig = {
   BLOCK_DAMAGE_REDUCTION: 0.7,
   PARRY_WINDOW_FRAMES: 2,
   PARRY_STUN_FRAMES: 8,
-  MAP_WIDTH: fpFromInt(1280),
-  MAP_HEIGHT: fpFromInt(360),
+  MAP_WIDTH: fpFromInt(1920),
+  MAP_HEIGHT: fpFromInt(720),
   PLAYER_HURTBOX: { halfWidth: fpFromInt(12), halfHeight: fpFromInt(16) },
 };
 

@@ -36,6 +36,13 @@ class MiniGameRenderer {
     this._input = new InputManager();
     this._spineRole = null;
     this._entityEffectCache = new Map();
+    this._camera = {
+      centerX: 0,
+      viewWidth: 0,
+      viewHeight: 0,
+      mapWidth: 0,
+      mapHeight: 0,
+    };
     this._battle = {
       active: false,
       roomId: 0,
@@ -176,6 +183,7 @@ class MiniGameRenderer {
     this._battle.damageTexts = this._battle.damageTexts.filter((item) => item.until > timestamp);
     this._battle.effects = (this._battle.effects || []).filter((item) => item.until > timestamp);
     if (this._battle.active && this._battle.world) {
+      this._updateCamera();
       this._syncActionEffects();
     }
   }
@@ -362,28 +370,36 @@ class MiniGameRenderer {
     const arena = this._getArenaRect();
     const localPlayer = battle.world ? battle.world.localPlayer : null;
 
-    this._drawCard(16, 14, this.width - 32, 48, '#0f1b31');
+    this._drawCard(74, 12, this.width - 232, 42, 'rgba(15, 27, 49, 0.88)');
     ctx.fillStyle = '#e2e8f0';
-    ctx.font = 'bold 22px sans-serif';
-    ctx.fillText('横屏战斗', 30, 45);
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText('横屏战斗', 96, 39);
     ctx.fillStyle = '#94a3b8';
-    ctx.font = '13px sans-serif';
-    ctx.fillText(`房间 ${battle.roomId || (state.currentRoom && state.currentRoom.id) || '-'}`, 170, 34);
-    ctx.fillText(`网络 ${state.socketStatus}`, 170, 52);
-    ctx.fillText(`倒计时 ${battle.countdown}`, this.width - 110, 45);
+    ctx.font = '12px sans-serif';
+    ctx.fillText(`房间 ${battle.roomId || (state.currentRoom && state.currentRoom.id) || '-'}`, 220, 30);
+    ctx.fillText(`网络 ${state.socketStatus}`, 220, 45);
+    ctx.fillText(`倒计时 ${battle.countdown}`, this.width - 286, 39);
 
-    this._drawCard(arena.x, arena.y, arena.w, arena.h, '#0b1220');
-    ctx.fillStyle = '#09182f';
-    ctx.fillRect(arena.x + 2, arena.y + 2, arena.w - 4, arena.h * 0.58);
-    ctx.fillStyle = '#18263d';
-    ctx.fillRect(arena.x + 2, arena.y + arena.h * 0.58, arena.w - 4, arena.h * 0.42 - 2);
-    ctx.strokeStyle = '#1d4ed8';
+    this._drawButton('退房', 14, 14, 52, 30, async () => {
+      const currentRoom = this.runtime.snapshot().currentRoom;
+      if (currentRoom && currentRoom.id) {
+        await this.runtime.leaveRoom(currentRoom.id);
+      }
+      this._teardownBattle();
+    }, 8, '#334155');
+    this._drawMiniMap(arena);
+
+    ctx.fillStyle = '#08111f';
+    ctx.fillRect(arena.x, arena.y, arena.w, arena.h);
+    ctx.fillStyle = '#0f1e34';
+    ctx.fillRect(arena.x, arena.y, arena.w, arena.h * 0.48);
+    ctx.fillStyle = '#15253d';
+    ctx.fillRect(arena.x, arena.y + arena.h * 0.48, arena.w, arena.h * 0.52);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.38)';
     ctx.lineWidth = 2;
-    ctx.strokeRect(arena.x + 1, arena.y + 1, arena.w - 2, arena.h - 2);
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.5)';
     ctx.beginPath();
-    ctx.moveTo(arena.x + 18, arena.y + arena.h - 28);
-    ctx.lineTo(arena.x + arena.w - 18, arena.y + arena.h - 28);
+    ctx.moveTo(arena.x, arena.y + arena.h - 18);
+    ctx.lineTo(arena.x + arena.w, arena.y + arena.h - 18);
     ctx.stroke();
 
     if (battle.world) {
@@ -404,7 +420,7 @@ class MiniGameRenderer {
           color = '#f87171';
         }
 
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
         ctx.beginPath();
         ctx.arc(position.x, position.y + 18, radius + 10, 0, Math.PI * 2);
         ctx.fill();
@@ -429,7 +445,7 @@ class MiniGameRenderer {
           ctx.stroke();
         }
 
-        const nameplateY = position.y - 54;
+        const nameplateY = Math.max(arena.y + 8, position.y - 58);
         this._drawNameplate(
           position.x - 34,
           nameplateY,
@@ -460,20 +476,19 @@ class MiniGameRenderer {
 
   _drawBattleHud(battle, localPlayer, arena) {
     const ctx = this.ctx;
-    const panelW = Math.min(300, Math.max(220, this.width * 0.34));
-    const panelH = 88;
-    const panelY = this.height - panelH - 18;
-    this._drawCard(18, panelY, panelW, panelH, '#13253d');
+    const panelW = Math.min(220, Math.max(156, this.width * 0.24));
+    const panelH = 58;
+    const panelY = this.height - panelH - 12;
+    this._drawCard(14, panelY, panelW, panelH, 'rgba(19, 37, 61, 0.88)');
     ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 16px sans-serif';
-    ctx.fillText('战斗信息', 32, panelY + 22);
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText('战斗信息', 24, panelY + 16);
     ctx.fillStyle = '#94a3b8';
-    ctx.font = '12px sans-serif';
-    ctx.fillText(`逻辑帧 ${battle.world ? battle.world.logicFrame : 0}`, 32, panelY + 44);
-    ctx.fillText(`状态 ${localPlayer ? localPlayer.state : '-'}`, 32, panelY + 62);
-    ctx.fillText(`装配 ${localPlayer ? localPlayer.displayRole : '-'} / ${localPlayer ? localPlayer.displayWeapon : '-'}`, 32, panelY + 80);
+    ctx.font = '10px sans-serif';
+    ctx.fillText(`逻辑帧 ${battle.world ? battle.world.logicFrame : 0}  状态 ${localPlayer ? localPlayer.state : '-'}`, 24, panelY + 32);
+    ctx.fillText(`装配 ${localPlayer ? localPlayer.displayRole : '-'} / ${localPlayer ? localPlayer.displayWeapon : '-'}`, 24, panelY + 47);
 
-    const rightX = 170;
+    const rightX = panelW + 22;
     const weaponUntil = battle.cooldowns.weaponUntil || battle.cooldowns.attackUntil;
     const switchUntil = battle.cooldowns.weaponSwitchUntil || 0;
     const jumpUntil = battle.cooldowns.jumpUntil || battle.cooldowns.dodgeUntil;
@@ -484,9 +499,9 @@ class MiniGameRenderer {
       battle.cooldowns.skill4Until || 0,
     ];
     const skillSummary = skillTimes.map((value, index) => `技${index + 1} ${Math.max(0, Math.ceil((value - now()) / 100) / 10)}s`).join('  ');
-    ctx.fillText(`普攻 ${Math.max(0, Math.ceil((weaponUntil - now()) / 100) / 10)}s`, rightX, panelY + 44);
-    ctx.fillText(skillSummary, rightX, panelY + 62);
-    ctx.fillText(`切武器 ${Math.max(0, Math.ceil((switchUntil - now()) / 100) / 10)}s  跳跃 ${Math.max(0, Math.ceil((jumpUntil - now()) / 100) / 10)}s`, rightX, panelY + 80);
+    ctx.fillText(`普攻 ${Math.max(0, Math.ceil((weaponUntil - now()) / 100) / 10)}s  切武器 ${Math.max(0, Math.ceil((switchUntil - now()) / 100) / 10)}s`, rightX, panelY + 22);
+    ctx.fillText(skillSummary, rightX, panelY + 38);
+    ctx.fillText(`跳跃 ${Math.max(0, Math.ceil((jumpUntil - now()) / 100) / 10)}s`, rightX, panelY + 54);
   }
 
   _drawBattleControls() {
@@ -720,6 +735,13 @@ class MiniGameRenderer {
     this._battle.cooldowns.jumpUntil = 0;
     this._battle.cooldowns.dodgeUntil = 0;
     this._entityEffectCache.clear();
+    this._camera = {
+      centerX: 0,
+      viewWidth: 0,
+      viewHeight: 0,
+      mapWidth: 0,
+      mapHeight: 0,
+    };
     this._input.reset();
   }
 
@@ -751,6 +773,13 @@ class MiniGameRenderer {
     this._blockTouchId = null;
     this._joystickVector = { x: 0, y: 0 };
     this._entityEffectCache.clear();
+    this._camera = {
+      centerX: 0,
+      viewWidth: 0,
+      viewHeight: 0,
+      mapWidth: 0,
+      mapHeight: 0,
+    };
     this._input.reset();
   }
 
@@ -884,16 +913,16 @@ class MiniGameRenderer {
 
   _getJoystickBounds() {
     return {
-      cx: 84,
-      cy: this.height - 84,
-      outerRadius: 44,
-      knobRadius: 18,
+      cx: 72,
+      cy: this.height - 68,
+      outerRadius: 38,
+      knobRadius: 15,
     };
   }
 
   _getBattleButtons() {
-    const attackX = this.width - 122;
-    const attackY = this.height - 86;
+    const attackX = this.width - 66;
+    const attackY = this.height - 68;
     const weaponUntil = this._battle.cooldowns.weaponUntil || this._battle.cooldowns.attackUntil;
     const jumpUntil = this._battle.cooldowns.jumpUntil || this._battle.cooldowns.dodgeUntil;
     const switchUntil = this._battle.cooldowns.weaponSwitchUntil || 0;
@@ -910,7 +939,7 @@ class MiniGameRenderer {
         label: '攻',
         cx: attackX,
         cy: attackY,
-        radius: 42,
+        radius: 30,
         color: '#dc2626',
         emphasis: true,
         disabled: () => weaponUntil > now(),
@@ -928,9 +957,9 @@ class MiniGameRenderer {
       {
         id: 'skill1',
         label: '技1',
-        cx: attackX - 62,
-        cy: attackY - 66,
-        radius: 16,
+        cx: attackX - 28,
+        cy: attackY - 44,
+        radius: 12,
         color: '#7c3aed',
         disabled: () => skillCooldowns.skill1 > now(),
         onPress: () => {
@@ -945,9 +974,9 @@ class MiniGameRenderer {
       {
         id: 'skill2',
         label: '技2',
-        cx: attackX - 94,
-        cy: attackY - 104,
-        radius: 16,
+        cx: attackX - 58,
+        cy: attackY - 30,
+        radius: 12,
         color: '#8b5cf6',
         disabled: () => skillCooldowns.skill2 > now(),
         onPress: () => {
@@ -962,9 +991,9 @@ class MiniGameRenderer {
       {
         id: 'skill3',
         label: '技3',
-        cx: attackX - 94,
-        cy: attackY - 28,
-        radius: 16,
+        cx: attackX - 74,
+        cy: attackY + 2,
+        radius: 12,
         color: '#9333ea',
         disabled: () => skillCooldowns.skill3 > now(),
         onPress: () => {
@@ -979,9 +1008,9 @@ class MiniGameRenderer {
       {
         id: 'skill4',
         label: '技4',
-        cx: attackX - 126,
-        cy: attackY - 66,
-        radius: 16,
+        cx: attackX - 56,
+        cy: attackY + 34,
+        radius: 12,
         color: '#a855f7',
         disabled: () => skillCooldowns.skill4 > now(),
         onPress: () => {
@@ -996,9 +1025,9 @@ class MiniGameRenderer {
       {
         id: 'switch_weapon',
         label: '切',
-        cx: attackX + 54,
-        cy: attackY - 46,
-        radius: 18,
+        cx: attackX + 24,
+        cy: attackY - 36,
+        radius: 13,
         color: '#f59e0b',
         disabled: () => switchUntil > now(),
         onPress: () => {
@@ -1013,9 +1042,9 @@ class MiniGameRenderer {
       {
         id: 'jump',
         label: '跳',
-        cx: attackX + 54,
+        cx: attackX + 36,
         cy: attackY,
-        radius: 18,
+        radius: 13,
         color: '#2563eb',
         disabled: () => jumpUntil > now(),
         onPress: () => {
@@ -1031,9 +1060,9 @@ class MiniGameRenderer {
       {
         id: 'block',
         label: '盾',
-        cx: attackX + 54,
-        cy: attackY + 46,
-        radius: 18,
+        cx: attackX + 24,
+        cy: attackY + 36,
+        radius: 13,
         color: '#0f766e',
         onPress: () => {
           this._previewLocalAction('block', '盾');
@@ -1056,17 +1085,16 @@ class MiniGameRenderer {
   }
 
   _mapToArena(posX, posY, arena) {
-    const startData = this._battle.startData || {};
-    const mapWidth = fpToFloat(startData.map_width || GameConfig.MAP_WIDTH);
-    const mapHeight = fpToFloat(startData.map_height || GameConfig.MAP_HEIGHT);
-    const horizontalRatio = fpToFloat(posX) / mapWidth;
-    const laneRatio = fpToFloat(posY) / mapHeight;
-    const paddingTop = 74;
-    const paddingBottom = 36;
+    const camera = this._getCameraState();
+    const left = camera.centerX - camera.viewWidth / 2;
+    const horizontalRatio = (fpToFloat(posX) - left) / Math.max(1, camera.viewWidth);
+    const verticalRatio = fpToFloat(posY) / Math.max(1, camera.mapHeight);
+    const paddingTop = 56;
+    const paddingBottom = 14;
     const usableHeight = Math.max(40, arena.h - paddingTop - paddingBottom);
     return {
       x: arena.x + horizontalRatio * arena.w,
-      y: arena.y + paddingTop + (1 - laneRatio) * usableHeight,
+      y: arena.y + paddingTop + (1 - verticalRatio) * usableHeight,
     };
   }
 
@@ -1079,24 +1107,22 @@ class MiniGameRenderer {
       const previous = this._entityEffectCache.get(entity.playerId);
       if (previous !== signature) {
         this._entityEffectCache.set(entity.playerId, signature);
-        if (entity.state === 'jumping') {
-          this._pushCombatEffect({ type: 'jumpRing', playerId: entity.playerId, roleKey: entity.roleKey, until: now() + 320 });
-        } else if (entity.state === 'dodging') {
+        if (entity.state === 'dodging') {
           this._pushCombatEffect({ type: 'dashTrail', playerId: entity.playerId, roleKey: entity.roleKey, until: now() + 220 });
         } else if (entity.state === 'blocking') {
-          this._pushCombatEffect({ type: 'shieldGuard', playerId: entity.playerId, roleKey: entity.roleKey, until: now() + 260 });
-        } else if (entity.state === 'attack_startup') {
           this._pushCombatEffect({
-            type: entity.currentActionKind && entity.currentActionKind.indexOf('skill') === 0 ? 'skillCast' : 'weaponCast',
+            type: 'shieldGuard',
             playerId: entity.playerId,
             roleKey: entity.roleKey,
-            until: now() + 280,
+            weaponKey: entity.weaponKey,
+            until: now() + 180,
           });
         } else if (entity.state === 'attack_active' && entity.currentAttack) {
           this._pushCombatEffect({
             type: entity.currentAttack.effectType,
             playerId: entity.playerId,
             roleKey: entity.roleKey,
+            weaponKey: entity.weaponKey,
             attackType: entity.currentAttack.attackType,
             until: now() + 280,
           });
@@ -1120,20 +1146,17 @@ class MiniGameRenderer {
     (this._battle.effects || []).forEach((effect) => {
       const entity = effect.playerId && this._battle.world ? this._battle.world.getEntity(effect.playerId) : null;
       const position = entity ? this._mapToArena(entity.posX, entity.posY, arena) : { x: effect.x || 0, y: effect.y || 0 };
+      const weaponConfig =
+        GameConfig.WEAPON_CONFIGS[(entity && entity.weaponKey) || effect.weaponKey] || null;
       const role = GameConfig.ROLE_CONFIGS[effect.roleKey] || GameConfig.ROLE_CONFIGS.warrior;
       const progress = Math.min(1, Math.max(0, (now() - effect.startedAt) / Math.max(1, effect.until - effect.startedAt)));
       ctx.save();
       ctx.globalAlpha = Math.max(0.12, 1 - progress);
-      ctx.strokeStyle = role.colors.accent;
-      ctx.fillStyle = role.colors.primary;
+      ctx.strokeStyle = (weaponConfig && weaponConfig.effectColor) || role.colors.accent;
+      ctx.fillStyle = (weaponConfig && weaponConfig.effectColor) || role.colors.primary;
       ctx.lineWidth = 2;
 
       switch (effect.type) {
-        case 'jumpRing':
-          ctx.beginPath();
-          ctx.arc(position.x, position.y - 6, 14 + progress * 16, 0, Math.PI * 2);
-          ctx.stroke();
-          break;
         case 'shieldGuard':
         case 'parryShield': {
           const dir = entity && entity.facingRight ? 1 : -1;
@@ -1161,17 +1184,8 @@ class MiniGameRenderer {
           ctx.lineTo(position.x + 18, position.y - 6);
           ctx.stroke();
           break;
-        case 'skillCast':
-          ctx.beginPath();
-          ctx.arc(position.x, position.y - 20, 10 + progress * 12, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.arc(position.x, position.y - 20, 2 + progress * 5, 0, Math.PI * 2);
-          ctx.fill();
-          break;
         case 'slash':
         case 'swordSlash':
-        case 'weaponCast':
           ctx.beginPath();
           ctx.arc(position.x, position.y - 6, 20 + progress * 8, Math.PI * 1.1, Math.PI * 1.85);
           ctx.stroke();
@@ -1328,22 +1342,96 @@ class MiniGameRenderer {
         entity.applyInput({ move_x: 0, move_y: 0, actions: [actionKind] }, this._battle.world.logicFrame || 0);
       }
     }
-    const effectType =
-      actionKind === 'weapon'
-        ? 'weaponCast'
-        : actionKind === 'jump'
-          ? 'jumpRing'
-          : actionKind === 'block'
-            ? 'shieldGuard'
-          : actionKind === 'switch_weapon'
-            ? 'counterBurst'
-            : 'skillCast';
     this._pushDamageText(this._battle.localPlayerId, text, '#bfdbfe');
-    this._pushCombatEffect({
-      type: effectType,
-      playerId: entity.playerId,
-      roleKey: entity.roleKey,
-      until: now() + 220,
+    if (actionKind === 'block') {
+      this._pushCombatEffect({
+        type: 'shieldGuard',
+        playerId: entity.playerId,
+        roleKey: entity.roleKey,
+        weaponKey: entity.weaponKey,
+        until: now() + 180,
+      });
+    }
+    if (entity.currentAttack && (actionKind === 'weapon' || actionKind.indexOf('skill') === 0)) {
+      this._pushCombatEffect({
+        type: entity.currentAttack.effectType,
+        playerId: entity.playerId,
+        roleKey: entity.roleKey,
+        weaponKey: entity.weaponKey,
+        until: now() + 220,
+      });
+    }
+  }
+
+  _getCameraState() {
+    return this._camera;
+  }
+
+  _updateCamera() {
+    const world = this._battle.world;
+    const localPlayer = world && world.localPlayer;
+    const startData = this._battle.startData || {};
+    const mapWidth = fpToFloat(startData.map_width || GameConfig.MAP_WIDTH);
+    const mapHeight = fpToFloat(startData.map_height || GameConfig.MAP_HEIGHT);
+    const arena = this._getArenaRect();
+    const aspect = Math.max(1, arena.w) / Math.max(1, arena.h);
+    const viewHeight = mapHeight;
+    const viewWidth = Math.min(mapWidth, viewHeight * aspect);
+    const halfWidth = viewWidth / 2;
+    const targetX = localPlayer ? Math.max(halfWidth, Math.min(mapWidth - halfWidth, fpToFloat(localPlayer.posX))) : mapWidth / 2;
+
+    if (!this._camera.viewWidth) {
+      this._camera.centerX = targetX;
+    } else {
+      this._camera.centerX += (targetX - this._camera.centerX) * 0.24;
+    }
+    this._camera.viewWidth = viewWidth;
+    this._camera.viewHeight = viewHeight;
+    this._camera.mapWidth = mapWidth;
+    this._camera.mapHeight = mapHeight;
+  }
+
+  _drawMiniMap(arena) {
+    if (!this._battle.world) {
+      return;
+    }
+    const ctx = this.ctx;
+    const camera = this._getCameraState();
+    const panel = {
+      x: this.width - 152,
+      y: 12,
+      w: 138,
+      h: 42,
+    };
+    this._drawCard(panel.x, panel.y, panel.w, panel.h, 'rgba(15, 27, 49, 0.9)', 10);
+    const mapX = panel.x + 8;
+    const mapY = panel.y + 8;
+    const mapW = panel.w - 16;
+    const mapH = panel.h - 16;
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(mapX, mapY, mapW, mapH);
+
+    const cameraLeft = camera.centerX - camera.viewWidth / 2;
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.strokeRect(
+      mapX + (cameraLeft / Math.max(1, camera.mapWidth)) * mapW,
+      mapY,
+      Math.max(8, (camera.viewWidth / Math.max(1, camera.mapWidth)) * mapW),
+      mapH
+    );
+
+    this._battle.world.getAllEntities().forEach((entity) => {
+      ctx.fillStyle = entity.playerId === this._battle.localPlayerId ? '#34d399' : '#f87171';
+      ctx.beginPath();
+      ctx.arc(
+        mapX + (fpToFloat(entity.posX) / Math.max(1, camera.mapWidth)) * mapW,
+        mapY + (1 - fpToFloat(entity.posY) / Math.max(1, camera.mapHeight)) * mapH,
+        3,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
     });
   }
 
