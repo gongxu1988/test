@@ -32,6 +32,14 @@ test('jump only starts from idle or moving and lands back into idle or moving', 
   assert.equal(player.state, PlayerState.Moving);
 });
 
+test('horizontal movement uses doubled base speed', () => {
+  const player = new PlayerEntity(1, fpFromInt(100), fpFromInt(100), GameConfig.PLAYER_HP, 'warrior');
+  player.applyInput({ move_x: fpFromInt(1), move_y: 0, actions: [] }, 0);
+  player.updateMovement({ move_x: fpFromInt(1), move_y: 0, actions: [] });
+
+  assert.equal(player.posX, fpFromInt(110));
+});
+
 test('weapon and attack inputs share the same action pipeline while skill uses class config', () => {
   const warrior = new PlayerEntity(1, fpFromInt(100), fpFromInt(100), GameConfig.PLAYER_HP, 'warrior');
   const mage = new PlayerEntity(2, fpFromInt(100), fpFromInt(100), GameConfig.PLAYER_HP, 'mage');
@@ -39,17 +47,35 @@ test('weapon and attack inputs share the same action pipeline while skill uses c
   warrior.applyInput({ move_x: 0, move_y: 0, actions: ['weapon'] }, 0);
   assert.equal(warrior.state, PlayerState.AttackStartup);
   assert.equal(warrior.currentActionKind, 'weapon');
-  assert.equal(warrior.currentAttack.effectType, 'slash');
+  assert.equal(warrior.currentAttack.effectType, 'swordSlash');
+  assert.equal(warrior.displayWeapon, '剑');
 
   mage.applyInput({ move_x: 0, move_y: 0, actions: ['attack'] }, 0);
   assert.equal(mage.state, PlayerState.AttackStartup);
   assert.equal(mage.currentActionKind, 'weapon');
   assert.equal(mage.currentAttack.attackType, 'ranged');
+  assert.equal(mage.displayWeapon, '魔杖');
 
   mage.state = PlayerState.Idle;
   mage.stateFrames = 0;
-  mage.applyInput({ move_x: 0, move_y: 0, actions: ['skill'] }, 1);
-  assert.equal(mage.currentActionKind, 'skill');
-  assert.equal(mage.currentAttack.effectType, 'nova');
+  mage.applyInput({ move_x: 0, move_y: 0, actions: ['skill3'] }, 1);
+  assert.equal(mage.currentActionKind, 'skill3');
+  assert.equal(mage.currentSkillSlot, 3);
+  assert.equal(mage.currentAttack.effectType, 'arcaneSeal');
   assert.equal(mage.currentAttack.attackType, 'ranged');
+});
+
+test('switch weapon rotates loadout and exposes four manual skills', () => {
+  const player = new PlayerEntity(1, fpFromInt(100), fpFromInt(100), GameConfig.PLAYER_HP, 'warrior');
+
+  assert.equal(player.weaponKey, 'sword');
+  assert.equal(player.availableSkills.length, 4);
+
+  player.applyInput({ move_x: 0, move_y: 0, actions: ['switch_weapon'] }, 0);
+  assert.equal(player.weaponKey, 'wand');
+  assert.equal(player.displayRole, '法师');
+
+  player.applyInput({ move_x: 0, move_y: 0, actions: ['skill4'] }, 1);
+  assert.equal(player.currentActionKind, 'skill4');
+  assert.equal(player.currentAttack.effectType, 'meteorOrb');
 });

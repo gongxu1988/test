@@ -30,8 +30,10 @@ class CombatSystem {
           return;
         }
 
+        const attack = attacker.currentAttack;
+        const attackKind = attacker.currentActionKind || (attack && attack.actionKey) || 'weapon';
         const blocked = target.state === PlayerState.Blocking;
-        const actualDamage = target.takeDamage(attacker.currentAttack.damage, currentFrame);
+        const actualDamage = target.takeDamage(attack.damage, currentFrame);
         if (actualDamage === -1) {
           const counterDamage = attacker.receiveDirectDamage(target.roleConfig.parryCounterDamage, currentFrame);
           attacker.state = PlayerState.Stunned;
@@ -49,9 +51,9 @@ class CombatSystem {
             damage: 0,
             parried: true,
             blocked: false,
-            attackKind: attacker.currentActionKind || 'weapon',
-            attackType: attacker.currentAttack ? attacker.currentAttack.attackType : 'melee',
-            effectType: attacker.currentAttack ? attacker.currentAttack.effectType : 'slash',
+            attackKind,
+            attackType: attack ? attack.attackType : 'melee',
+            effectType: attack ? attack.effectType : 'slash',
             attackerRoleKey: attacker.roleKey,
             defenderRoleKey: target.roleKey,
             counterDamage,
@@ -70,9 +72,9 @@ class CombatSystem {
             damage: actualDamage,
             parried: false,
             blocked,
-            attackKind: attacker.currentActionKind || 'weapon',
-            attackType: attacker.currentAttack.attackType,
-            effectType: attacker.currentAttack.effectType,
+            attackKind,
+            attackType: attack.attackType,
+            effectType: attack.effectType,
             attackerRoleKey: attacker.roleKey,
             defenderRoleKey: target.roleKey,
             counterDamage: 0,

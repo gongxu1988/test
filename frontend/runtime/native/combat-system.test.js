@@ -33,7 +33,7 @@ test('active weapon window still deals damage on hit', () => {
   const results = CombatSystem.resolveAttacks([attacker, target], 10);
 
   assert.equal(results.length, 1);
-  assert.equal(results[0].damage, GameConfig.ROLE_CONFIGS.warrior.weaponAttack.damage);
+  assert.equal(results[0].damage, GameConfig.WEAPON_CONFIGS.sword.weaponAttack.damage);
   assert.equal(results[0].attackKind, 'weapon');
   assert.equal(results[0].attackType, 'melee');
   assert.equal(results[0].parried, false);
@@ -42,14 +42,14 @@ test('active weapon window still deals damage on hit', () => {
 test('mage skill uses ranged attack metadata', () => {
   const { attacker, target } = createPlayers('mage', 'warrior');
   target.posX = fpFromInt(190);
-  enterAttackActive(attacker, 'skill');
+  enterAttackActive(attacker, 'skill4');
 
   const results = CombatSystem.resolveAttacks([attacker, target], 10);
 
   assert.equal(results.length, 1);
-  assert.equal(results[0].attackKind, 'skill');
+  assert.equal(results[0].attackKind, 'skill4');
   assert.equal(results[0].attackType, 'ranged');
-  assert.equal(results[0].effectType, 'nova');
+  assert.equal(results[0].effectType, 'meteorOrb');
 });
 
 test('perfect parry triggers shield counter damage and stuns attacker', () => {

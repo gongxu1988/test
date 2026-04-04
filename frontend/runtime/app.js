@@ -44,6 +44,8 @@ class MiniGameRuntime {
     this._bootPromise = null;
     this._lifecycleBound = false;
     this._listeners = new Map();
+    this._roomRefreshTimer = null;
+    this._roomRefreshInFlight = false;
   }
 
   bootstrap() {
@@ -97,6 +99,7 @@ class MiniGameRuntime {
     }
 
     await this.connectSocket();
+    this._ensureRoomRefreshLoop();
 
     this._setPhase('ready');
     this._toast('链路已接通', 'success');
@@ -512,6 +515,7 @@ class MiniGameRuntime {
   }
 
   logout() {
+    this._stopRoomRefreshLoop();
     this._autoLeaveCurrentRoom('logout');
     this.disconnectSocket();
     this._clearSession();
@@ -619,6 +623,55 @@ class MiniGameRuntime {
         message: error.message || String(error),
       });
     });
+  }
+
+  _ensureRoomRefreshLoop() {
+    if (this._roomRefreshTimer) {
+      return;
+    }
+
+    this._roomRefreshTimer = setInterval(() => {
+      this._autoRefreshRoomState();
+    }, 4000);
+  }
+
+  _stopRoomRefreshLoop() {
+    if (!this._roomRefreshTimer) {
+      return;
+    }
+    clearInterval(this._roomRefreshTimer);
+    this._roomRefreshTimer = null;
+  }
+
+  _autoRefreshRoomState() {
+    if (this._roomRefreshInFlight || !this.state.bootReady) {
+      return;
+    }
+
+    this._roomRefreshInFlight = true;
+    const tasks = [this.refreshRooms()];
+    if (this.state.currentRoom && this.state.currentRoom.id) {
+      tasks.push(this.getRoom(this.state.currentRoom.id).then((room) => {
+        this.state.currentRoom = room;
+      }).catch((error) => {
+        if (error && error.statusCode === 404) {
+          this.state.currentRoom = null;
+          this.resetGameState();
+          return;
+        }
+        throw error;
+      }));
+    }
+
+    Promise.all(tasks)
+      .catch((error) => {
+        this._log('warn', '自动刷新房间状态失败', {
+          message: error.message || String(error),
+        });
+      })
+      .finally(() => {
+        this._roomRefreshInFlight = false;
+      });
   }
 
   _autoLeaveCurrentRoom(source) {

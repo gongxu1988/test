@@ -69,13 +69,17 @@ function createRenderer() {
     attackUntil: 0,
     dodgeUntil: 0,
     weaponUntil: 0,
-    skillUntil: 0,
+    weaponSwitchUntil: 0,
+    skill1Until: 0,
+    skill2Until: 0,
+    skill3Until: 0,
+    skill4Until: 0,
     jumpUntil: 0,
   };
   return { renderer, runtime };
 }
 
-test('battle buttons expose weapon skill jump and block', () => {
+test('battle buttons expose large attack button and staggered side actions', () => {
   const { renderer } = createRenderer();
   const actions = [];
   const held = [];
@@ -94,23 +98,27 @@ test('battle buttons expose weapon skill jump and block', () => {
 
   assert.deepEqual(
     buttons.map((button) => button.id),
-    ['weapon', 'skill', 'jump', 'block']
+    ['weapon', 'block', 'jump', 'skill1', 'skill2', 'skill3', 'skill4', 'switch_weapon']
   );
 
   buttons[0].onPress();
-  buttons[1].onPress();
   buttons[2].onPress();
   buttons[3].onPress();
-  buttons[3].onRelease();
+  buttons[4].onPress();
+  buttons[5].onPress();
+  buttons[6].onPress();
+  buttons[7].onPress();
+  buttons[1].onPress();
+  buttons[1].onRelease();
 
-  assert.deepEqual(actions, ['weapon', 'skill', 'jump']);
+  assert.deepEqual(actions, ['weapon', 'jump', 'skill1', 'skill2', 'skill3', 'skill4', 'switch_weapon']);
   assert.deepEqual(held, [
     ['block', true],
     ['block', false],
   ]);
 });
 
-test('battle touch handling triggers manual skill and releases held block', () => {
+test('battle touch handling triggers manual skills and releases held block', () => {
   const { renderer } = createRenderer();
   const actions = [];
   const held = [];
@@ -128,10 +136,14 @@ test('battle touch handling triggers manual skill and releases held block', () =
   const buttons = renderer._getBattleButtons();
 
   assert.equal(renderer._tryHandleBattleTouchStart(11, buttons[0].cx, buttons[0].cy), true);
-  assert.equal(renderer._tryHandleBattleTouchStart(12, buttons[1].cx, buttons[1].cy), true);
   assert.equal(renderer._tryHandleBattleTouchStart(13, buttons[2].cx, buttons[2].cy), true);
   assert.equal(renderer._tryHandleBattleTouchStart(14, buttons[3].cx, buttons[3].cy), true);
-  assert.equal(renderer._blockTouchId, 14);
+  assert.equal(renderer._tryHandleBattleTouchStart(15, buttons[4].cx, buttons[4].cy), true);
+  assert.equal(renderer._tryHandleBattleTouchStart(16, buttons[5].cx, buttons[5].cy), true);
+  assert.equal(renderer._tryHandleBattleTouchStart(17, buttons[6].cx, buttons[6].cy), true);
+  assert.equal(renderer._tryHandleBattleTouchStart(18, buttons[7].cx, buttons[7].cy), true);
+  assert.equal(renderer._tryHandleBattleTouchStart(19, buttons[1].cx, buttons[1].cy), true);
+  assert.equal(renderer._blockTouchId, 19);
 
   renderer.buttons = buttons.map((button) => ({
     id: button.id,
@@ -142,10 +154,10 @@ test('battle touch handling triggers manual skill and releases held block', () =
     onRelease: button.onRelease,
   }));
   renderer._handleTouchEnd({
-    changedTouches: [{ identifier: 14, clientX: buttons[3].cx, clientY: buttons[3].cy }],
+    changedTouches: [{ identifier: 19, clientX: buttons[1].cx, clientY: buttons[1].cy }],
   });
 
-  assert.deepEqual(actions, ['weapon', 'skill', 'jump']);
+  assert.deepEqual(actions, ['weapon', 'jump', 'skill1', 'skill2', 'skill3', 'skill4', 'switch_weapon']);
   assert.deepEqual(held, [
     ['block', true],
     ['block', false],
@@ -156,7 +168,11 @@ test('battle HUD, effects and teardown track role skill and shield-counter state
   const { renderer, runtime } = createRenderer();
   renderer._battle.phase = 'playing';
   renderer._battle.cooldowns.weaponUntil = Date.now() + 400;
-  renderer._battle.cooldowns.skillUntil = Date.now() + 700;
+  renderer._battle.cooldowns.skill1Until = Date.now() + 700;
+  renderer._battle.cooldowns.skill2Until = Date.now() + 400;
+  renderer._battle.cooldowns.skill3Until = Date.now() + 500;
+  renderer._battle.cooldowns.skill4Until = Date.now() + 900;
+  renderer._battle.cooldowns.weaponSwitchUntil = Date.now() + 200;
   renderer._battle.cooldowns.jumpUntil = Date.now() + 500;
   renderer._battle.frameSync = { destroy() {} };
   renderer._blockTouchId = 9;
@@ -169,6 +185,7 @@ test('battle HUD, effects and teardown track role skill and shield-counter state
         posY: fpFromInt(120),
         roleKey: 'mage',
         roleConfig: { shortLabel: '法', label: '法师' },
+        weaponConfig: { shortLabel: '杖', label: '魔杖' },
         hp: 88,
       };
     },
@@ -179,7 +196,8 @@ test('battle HUD, effects and teardown track role skill and shield-counter state
         posY: fpFromInt(120),
         roleKey: 'mage',
         roleConfig: { shortLabel: '法', label: '法师' },
-        currentActionKind: 'skill',
+        weaponConfig: { shortLabel: '杖', label: '魔杖' },
+        currentActionKind: 'skill3',
         currentAttack: { effectType: 'nova', attackType: 'ranged' },
         state: 'attack_active',
         hp: 88,
@@ -188,14 +206,14 @@ test('battle HUD, effects and teardown track role skill and shield-counter state
       }];
     },
     logicFrame: 12,
-    localPlayer: { state: 'attack_active', hp: 88, displayRole: '法师' },
+    localPlayer: { state: 'attack_active', hp: 88, displayRole: '法师', displayWeapon: '魔杖' },
   };
 
   renderer._drawBattleHud(renderer._battle, renderer._battle.world.localPlayer, { y: 84, h: 280 });
   renderer._syncActionEffects();
 
-  assert.ok(renderer.ctx.texts.some((text) => text.indexOf('技能冷却') >= 0));
-  assert.ok(renderer.ctx.texts.some((text) => text.indexOf('职业: 法师') >= 0));
+  assert.ok(renderer.ctx.texts.some((text) => text.indexOf('技1:') >= 0));
+  assert.ok(renderer.ctx.texts.some((text) => text.indexOf('装配: 法师 / 魔杖') >= 0));
   assert.ok(renderer._battle.effects.some((effect) => effect.type === 'nova'));
 
   renderer._pushCombatEffect({ type: 'parryShield', playerId: 1, roleKey: 'mage', until: Date.now() + 100 });
@@ -204,7 +222,9 @@ test('battle HUD, effects and teardown track role skill and shield-counter state
   renderer._teardownBattle();
 
   assert.equal(renderer._battle.cooldowns.weaponUntil, 0);
-  assert.equal(renderer._battle.cooldowns.skillUntil, 0);
+  assert.equal(renderer._battle.cooldowns.skill1Until, 0);
+  assert.equal(renderer._battle.cooldowns.skill4Until, 0);
+  assert.equal(renderer._battle.cooldowns.weaponSwitchUntil, 0);
   assert.equal(renderer._battle.cooldowns.jumpUntil, 0);
   assert.equal(renderer._blockTouchId, null);
   assert.equal(renderer._joystickTouchId, null);

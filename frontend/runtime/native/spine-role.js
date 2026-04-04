@@ -131,6 +131,8 @@ function getEntityAnimationSpec(entity, resolved, instance) {
     return variant[phaseName];
   }
 
+  const isSkillAction = entity && typeof entity.currentActionKind === 'string' && entity.currentActionKind.indexOf('skill') === 0;
+
   switch (entity.state) {
     case 'moving':
       spec.name = resolved.run;
@@ -151,17 +153,17 @@ function getEntityAnimationSpec(entity, resolved, instance) {
       }
       spec.name = resolveAttackPhase('startup');
       spec.loop = false;
-      spec.timeScale = entity.currentActionKind === 'skill' ? 1.15 : 1.35;
+      spec.timeScale = isSkillAction ? 1.15 : 1.35;
       return spec;
     case 'attack_active':
       spec.name = resolveAttackPhase('active');
       spec.loop = false;
-      spec.timeScale = entity.currentActionKind === 'skill' ? 1.2 : 1.5;
+      spec.timeScale = isSkillAction ? 1.2 : 1.5;
       return spec;
     case 'attack_recovery':
       spec.name = resolveAttackPhase('recovery');
       spec.loop = false;
-      spec.timeScale = entity.currentActionKind === 'skill' ? 1.05 : 1.25;
+      spec.timeScale = isSkillAction ? 1.05 : 1.25;
       return spec;
     case 'stunned':
       spec.name = resolved.hurt;

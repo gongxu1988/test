@@ -8,10 +8,20 @@ import (
 )
 
 var spawnPositions = [][2]int{
-	{100000, 400000},
-	{700000, 400000},
-	{100000, 100000},
-	{700000, 100000},
+	{180000, 220000},
+	{1080000, 220000},
+	{340000, 140000},
+	{920000, 140000},
+}
+
+var weaponRotation = []struct {
+	roleKey   string
+	weaponKey string
+}{
+	{roleKey: "warrior", weaponKey: "sword"},
+	{roleKey: "mage", weaponKey: "wand"},
+	{roleKey: "archer", weaponKey: "bow"},
+	{roleKey: "warrior", weaponKey: "fist"},
 }
 
 type GameManager struct {
@@ -48,18 +58,21 @@ func (gm *GameManager) StartGame(roomID int64, playerIDs []int64) error {
 	players := make([]map[string]any, len(playerIDs))
 	for i, pid := range playerIDs {
 		pos := spawnPositions[i%len(spawnPositions)]
+		loadout := weaponRotation[i%len(weaponRotation)]
 		players[i] = map[string]any{
-			"id":      pid,
-			"spawn_x": pos[0],
-			"spawn_y": pos[1],
+			"id":         pid,
+			"spawn_x":    pos[0],
+			"spawn_y":    pos[1],
+			"role_key":   loadout.roleKey,
+			"weapon_key": loadout.weaponKey,
 		}
 	}
 
 	gm.broadcastFn(roomID, "game_start", map[string]any{
 		"seed":       seed,
 		"players":    players,
-		"map_width":  800000,
-		"map_height": 600000,
+		"map_width":  1280000,
+		"map_height": 360000,
 	})
 
 	session.Start()

@@ -17,7 +17,7 @@ const PlayerState = {
 };
 
 class PlayerEntity {
-  constructor(playerId, spawnX, spawnY, hp, roleKey) {
+  constructor(playerId, spawnX, spawnY, hp, roleKey, weaponKey) {
     this.playerId = playerId;
     this.posX = spawnX;
     this.posY = spawnY;
@@ -25,11 +25,14 @@ class PlayerEntity {
     this.hp = hp;
     this.roleKey = roleKey || GameConfig.ROLE_ROTATION[0];
     this.roleConfig = GameConfig.ROLE_CONFIGS[this.roleKey] || GameConfig.ROLE_CONFIGS.warrior;
+    this.weaponKey = '';
+    this.weaponConfig = GameConfig.WEAPON_CONFIGS.sword;
     this.state = PlayerState.Idle;
     this.stateFrames = 0;
     this.isInvincible = false;
     this.currentAttack = null;
     this.currentActionKind = '';
+    this.currentSkillSlot = 0;
     this.blockStartFrame = -1;
     this.damageDealt = 0;
     this.damageTaken = 0;
@@ -38,6 +41,9 @@ class PlayerEntity {
     this.jumpVectorX = 0;
     this.jumpVectorY = 0;
     this._lastMoveActive = false;
+
+    const initialWeapon = weaponKey || this._resolveWeaponForRole(roleKey);
+    this._equipWeapon(initialWeapon);
   }
 
   get isAlive() {
@@ -46,6 +52,18 @@ class PlayerEntity {
 
   get displayRole() {
     return this.roleConfig.label;
+  }
+
+  get displayWeapon() {
+    return this.weaponConfig.label;
+  }
+
+  get displayLoadout() {
+    return `${this.roleConfig.label}/${this.weaponConfig.label}`;
+  }
+
+  get availableSkills() {
+    return this.weaponConfig.skills || [];
   }
 
   applyInput(input, currentFrame) {
@@ -64,7 +82,20 @@ class PlayerEntity {
           this._tryAttack();
           break;
         case 'skill':
-          this._trySkill();
+        case 'skill1':
+          this._trySkill(1);
+          break;
+        case 'skill2':
+          this._trySkill(2);
+          break;
+        case 'skill3':
+          this._trySkill(3);
+          break;
+        case 'skill4':
+          this._trySkill(4);
+          break;
+        case 'switch_weapon':
+          this._trySwitchWeapon();
           break;
         case 'jump':
           this._tryJump(moveX, moveY);
@@ -140,6 +171,7 @@ class PlayerEntity {
           this.stateFrames = 0;
           this.currentAttack = null;
           this.currentActionKind = '';
+          this.currentSkillSlot = 0;
         }
         break;
       case PlayerState.Jumping:
@@ -226,24 +258,58 @@ class PlayerEntity {
     return this.state === PlayerState.Idle || this.state === PlayerState.Moving;
   }
 
+  _resolveWeaponForRole(roleKey) {
+    switch (roleKey) {
+      case 'mage':
+        return 'wand';
+      case 'archer':
+        return 'bow';
+      default:
+        return 'sword';
+    }
+  }
+
+  _equipWeapon(nextWeaponKey) {
+    const weaponKey = GameConfig.WEAPON_CONFIGS[nextWeaponKey] ? nextWeaponKey : 'sword';
+    this.weaponKey = weaponKey;
+    this.weaponConfig = GameConfig.WEAPON_CONFIGS[weaponKey];
+    this.roleKey = this.weaponConfig.roleKey;
+    this.roleConfig = GameConfig.ROLE_CONFIGS[this.roleKey] || GameConfig.ROLE_CONFIGS.warrior;
+  }
+
   _tryAttack() {
     if (!this._canAct()) {
       return;
     }
     this.state = PlayerState.AttackStartup;
     this.stateFrames = 0;
-    this.currentAttack = this.roleConfig.weaponAttack;
-    this.currentActionKind = this.currentAttack.kind;
+    this.currentAttack = this.weaponConfig.weaponAttack;
+    this.currentActionKind = 'weapon';
+    this.currentSkillSlot = 0;
   }
 
-  _trySkill() {
+  _trySkill(slot) {
     if (!this._canAct()) {
+      return;
+    }
+    const attack = this.weaponConfig.skills[Math.max(0, slot - 1)];
+    if (!attack) {
       return;
     }
     this.state = PlayerState.AttackStartup;
     this.stateFrames = 0;
-    this.currentAttack = this.roleConfig.skillAttack;
-    this.currentActionKind = this.currentAttack.kind;
+    this.currentAttack = attack;
+    this.currentActionKind = attack.actionKey;
+    this.currentSkillSlot = attack.skillSlot;
+  }
+
+  _trySwitchWeapon() {
+    if (!this._canAct()) {
+      return;
+    }
+    const currentIndex = GameConfig.WEAPON_ROTATION.indexOf(this.weaponKey);
+    const nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % GameConfig.WEAPON_ROTATION.length;
+    this._equipWeapon(GameConfig.WEAPON_ROTATION[nextIndex]);
   }
 
   _tryJump(moveX, moveY) {

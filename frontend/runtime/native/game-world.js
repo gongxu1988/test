@@ -27,7 +27,8 @@ class GameWorld {
 
     (startData.players || []).forEach((player, index) => {
       const roleKey = player.role_key || GameConfig.ROLE_ROTATION[index % GameConfig.ROLE_ROTATION.length];
-      const entity = new PlayerEntity(player.id, player.spawn_x, player.spawn_y, GameConfig.PLAYER_HP, roleKey);
+      const weaponKey = player.weapon_key || GameConfig.WEAPON_ROTATION[index % GameConfig.WEAPON_ROTATION.length];
+      const entity = new PlayerEntity(player.id, player.spawn_x, player.spawn_y, GameConfig.PLAYER_HP, roleKey, weaponKey);
       this._entities.set(player.id, entity);
     });
   }
@@ -144,6 +145,8 @@ class GameWorld {
       player_id: entity.playerId,
       role_key: entity.roleKey,
       role_label: entity.displayRole,
+      weapon_key: entity.weaponKey,
+      weapon_label: entity.displayWeapon,
       rank: index + 1,
       damage_dealt: entity.damageDealt,
       damage_taken: entity.damageTaken,
