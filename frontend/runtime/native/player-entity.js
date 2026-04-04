@@ -33,6 +33,9 @@ class PlayerEntity {
     this.currentAttack = null;
     this.currentActionKind = '';
     this.currentSkillSlot = 0;
+    this.currentTargetId = 0;
+    this.currentTargetX = 0;
+    this.currentTargetY = 0;
     this.blockStartFrame = -1;
     this.damageDealt = 0;
     this.damageTaken = 0;
@@ -63,7 +66,7 @@ class PlayerEntity {
   }
 
   get availableSkills() {
-    return this.weaponConfig.skills || [];
+    return (this.weaponConfig.skills || []).slice(0, 3);
   }
 
   applyInput(input, currentFrame) {
@@ -90,9 +93,6 @@ class PlayerEntity {
           break;
         case 'skill3':
           this._trySkill(3);
-          break;
-        case 'skill4':
-          this._trySkill(4);
           break;
         case 'switch_weapon':
           this._trySwitchWeapon();
@@ -172,6 +172,7 @@ class PlayerEntity {
           this.currentAttack = null;
           this.currentActionKind = '';
           this.currentSkillSlot = 0;
+          this._clearAttackTarget();
         }
         break;
       case PlayerState.Jumping:
@@ -284,6 +285,7 @@ class PlayerEntity {
     this.currentAttack = this.weaponConfig.weaponAttack;
     this.currentActionKind = 'weapon';
     this.currentSkillSlot = 0;
+    this._clearAttackTarget();
   }
 
   _trySkill(slot) {
@@ -299,6 +301,7 @@ class PlayerEntity {
     this.currentAttack = attack;
     this.currentActionKind = attack.actionKey;
     this.currentSkillSlot = attack.skillSlot;
+    this._clearAttackTarget();
   }
 
   _trySwitchWeapon() {
@@ -336,6 +339,42 @@ class PlayerEntity {
 
     this.jumpVectorX = this.facingRight ? 1 : -1;
     this.jumpVectorY = 0;
+  }
+
+  refreshTargeting(entities) {
+    if (!this.currentAttack || this.currentAttack.attackType !== 'ranged' || !this.isAlive) {
+      return;
+    }
+
+    let nearest = null;
+    let bestDistance = Number.MAX_SAFE_INTEGER;
+    (entities || []).forEach((entity) => {
+      if (!entity || !entity.isAlive || entity.playerId === this.playerId) {
+        return;
+      }
+      const dx = entity.posX - this.posX;
+      const dy = entity.posY - this.posY;
+      const score = Math.abs(dx) + Math.abs(dy);
+      if (score < bestDistance) {
+        nearest = entity;
+        bestDistance = score;
+      }
+    });
+
+    if (!nearest) {
+      return;
+    }
+
+    this.currentTargetId = nearest.playerId;
+    this.currentTargetX = nearest.posX;
+    this.currentTargetY = nearest.posY;
+    this.facingRight = nearest.posX >= this.posX;
+  }
+
+  _clearAttackTarget() {
+    this.currentTargetId = 0;
+    this.currentTargetX = 0;
+    this.currentTargetY = 0;
   }
 
   _tryDodge() {

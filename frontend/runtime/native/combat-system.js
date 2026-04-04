@@ -14,9 +14,16 @@ class CombatSystem {
       }
 
       const hitbox = CollisionSystem.getHitbox(attacker, attacker.currentAttack);
+      const attack = attacker.currentAttack;
+      const attackKind = attacker.currentActionKind || (attack && attack.actionKey) || 'weapon';
+      const preferredTargetId = attack.attackType === 'ranged' ? Number(attacker.currentTargetId || 0) : 0;
 
       entities.forEach((target) => {
         if (target.playerId === attacker.playerId || !target.isAlive) {
+          return;
+        }
+
+        if (preferredTargetId && target.playerId !== preferredTargetId) {
           return;
         }
 
@@ -25,13 +32,20 @@ class CombatSystem {
           return;
         }
 
-        const hurtbox = CollisionSystem.getHurtbox(target);
-        if (!CollisionSystem.overlap(hitbox, hurtbox)) {
-          return;
+        if (attack.attackType === 'ranged') {
+          const dx = Math.abs(target.posX - attacker.posX);
+          const dy = Math.abs(target.posY - attacker.posY);
+          const maxDx = attack.hitbox.offsetX + attack.hitbox.halfWidth;
+          const maxDy = Math.max(attack.hitbox.halfHeight * 6, attack.hitbox.offsetX / 2);
+          if (dx > maxDx || dy > maxDy) {
+            return;
+          }
+        } else {
+          const hurtbox = CollisionSystem.getHurtbox(target);
+          if (!CollisionSystem.overlap(hitbox, hurtbox)) {
+            return;
+          }
         }
-
-        const attack = attacker.currentAttack;
-        const attackKind = attacker.currentActionKind || (attack && attack.actionKey) || 'weapon';
         const blocked = target.state === PlayerState.Blocking;
         const actualDamage = target.takeDamage(attack.damage, currentFrame);
         if (actualDamage === -1) {

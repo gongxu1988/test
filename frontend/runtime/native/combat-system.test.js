@@ -42,14 +42,21 @@ test('active weapon window still deals damage on hit', () => {
 test('mage skill uses ranged attack metadata', () => {
   const { attacker, target } = createPlayers('mage', 'warrior');
   target.posX = fpFromInt(190);
-  enterAttackActive(attacker, 'skill4');
+  attacker.applyInput({ move_x: 0, move_y: 0, actions: ['skill3'] }, 0);
+  attacker.refreshTargeting([attacker, target]);
+  for (let index = 0; index < 4; index += 1) {
+    attacker.updateState();
+    if (attacker.state === PlayerState.AttackActive) {
+      break;
+    }
+  }
 
   const results = CombatSystem.resolveAttacks([attacker, target], 10);
 
   assert.equal(results.length, 1);
-  assert.equal(results[0].attackKind, 'skill4');
+  assert.equal(results[0].attackKind, 'skill3');
   assert.equal(results[0].attackType, 'ranged');
-  assert.equal(results[0].effectType, 'meteorOrb');
+  assert.equal(results[0].effectType, 'arcaneSeal');
 });
 
 test('perfect parry triggers shield counter damage and stuns attacker', () => {

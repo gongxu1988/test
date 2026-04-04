@@ -213,6 +213,8 @@ class SpineRoleRenderer {
     this._isReady = false;
     this._skeletonData = null;
     this._resolvedAnimations = null;
+    this._atlas = null;
+    this._image = null;
     this._baseBounds = { width: 1, height: 1 };
     this._instances = new Map();
     this._renderer = new spine.SkeletonRenderer(ctx);
@@ -230,6 +232,44 @@ class SpineRoleRenderer {
 
   isReady() {
     return this._isReady;
+  }
+
+  drawRegion(name, x, y, options) {
+    if (!this._isReady || !this._atlas || !this._image || !name) {
+      return false;
+    }
+    const region = this._atlas.findRegion(name);
+    if (!region) {
+      return false;
+    }
+
+    const ctx = this._ctx;
+    const width = Math.max(1, Math.round((options && options.width) || region.width));
+    const height = Math.max(1, Math.round((options && options.height) || region.height));
+    const rotation = (options && options.rotation) || 0;
+    const alpha = options && options.alpha !== undefined ? options.alpha : 1;
+    const flipX = Boolean(options && options.flipX);
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
+    ctx.rotate(rotation);
+    if (flipX) {
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(
+      this._image,
+      region.x,
+      region.y,
+      region.width,
+      region.height,
+      -width / 2,
+      -height / 2,
+      width,
+      height
+    );
+    ctx.restore();
+    return true;
   }
 
   drawEntity(entity, x, y, options) {
@@ -259,6 +299,7 @@ class SpineRoleRenderer {
 
     instance.animationState.update(delta);
     instance.animationState.apply(instance.skeleton);
+    this._applyWeaponAttachments(instance.skeleton, entity);
 
     const targetHeight = (options && options.height) || 84;
     const scale = targetHeight / Math.max(1, this._baseBounds.height || 1);
@@ -302,6 +343,47 @@ class SpineRoleRenderer {
     return instance;
   }
 
+  _applyWeaponAttachments(skeleton, entity) {
+    const weaponKey = entity && entity.weaponKey;
+    const isBlocking = entity && entity.state === 'blocking';
+
+    this._setSlotAttachment(skeleton, 'weaponL', null);
+    this._setSlotAttachment(skeleton, 'weaponR', null);
+    this._setSlotAttachment(skeleton, 'Weapon_Bowstring', null);
+    this._setSlotAttachment(skeleton, 'Weapon_Arrow', null);
+    this._setSlotAttachment(skeleton, 'Weapon_Quiver', null);
+
+    switch (weaponKey) {
+      case 'sword':
+        this._setSlotAttachment(skeleton, 'weaponL', 'Weapon_Sword');
+        this._setSlotAttachment(skeleton, 'weaponR', isBlocking ? 'Weapon_Shield' : null);
+        break;
+      case 'wand':
+        this._setSlotAttachment(skeleton, 'weaponR', 'Weapon_Staff');
+        break;
+      case 'bow':
+        this._setSlotAttachment(skeleton, 'weaponL', 'Weapon_Arrow');
+        this._setSlotAttachment(skeleton, 'Weapon_Bowstring', 'Weapon_Bowstring');
+        this._setSlotAttachment(skeleton, 'Weapon_Quiver', 'Weapon_Arrow');
+        this._setSlotAttachment(
+          skeleton,
+          'Weapon_Arrow',
+          entity && entity.state.indexOf('attack') === 0 ? 'Weapon_Arrow' : null
+        );
+        break;
+      default:
+        break;
+    }
+  }
+
+  _setSlotAttachment(skeleton, slotName, attachmentName) {
+    const slot = skeleton.findSlot(slotName);
+    if (!slot) {
+      return;
+    }
+    slot.setAttachment(!attachmentName ? null : skeleton.getAttachment(slot.data.index, attachmentName));
+  }
+
   async _load() {
     const assets = config.getRoleSpineAssets();
     this._log('info', '开始加载远程骨骼角色资源', assets);
@@ -325,6 +407,8 @@ class SpineRoleRenderer {
     probe.updateWorldTransform(spine.Physics.update);
     const bounds = probe.getBoundsRect ? probe.getBoundsRect() : { width: 1, height: 1 };
 
+    this._atlas = atlas;
+    this._image = image;
     this._skeletonData = skeletonData;
     this._resolvedAnimations = resolveAnimationCatalog(
       new Set((skeletonData.animations || []).map((animation) => animation.name)),

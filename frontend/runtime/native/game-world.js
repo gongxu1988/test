@@ -93,13 +93,19 @@ class GameWorld {
       }
     });
 
+    const aliveEntities = this.getAllEntities().filter((entity) => entity.isAlive);
+    aliveEntities.forEach((entity) => {
+      if (typeof entity.refreshTargeting === 'function') {
+        entity.refreshTargeting(aliveEntities);
+      }
+    });
+
     this._entities.forEach((entity) => {
       if (entity.isAlive) {
         entity.updateState();
       }
     });
 
-    const aliveEntities = this.getAllEntities().filter((entity) => entity.isAlive);
     const deaths = new Set();
     CombatSystem.resolveAttacks(aliveEntities, this._logicFrame).forEach((hit) => {
       this._events.push({ type: hit.parried ? 'parry' : 'hit', data: hit });

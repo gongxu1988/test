@@ -77,8 +77,9 @@ test('animation spec exposes airborne offset and non-looping weapon clips', () =
   const activeSpec = getEntityAnimationSpec({
     state: 'attack_active',
     stateFrames: 1,
-    currentActionKind: 'skill4',
+    currentActionKind: 'skill3',
     currentAttack: {
+      animationClip: ['weaponskill05_123'],
       animationPhases: {
         startup: ['weaponskill05_123'],
         active: ['weaponskill05_123'],

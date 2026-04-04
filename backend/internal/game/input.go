@@ -7,7 +7,6 @@ var validActions = map[string]bool{
 	"skill1":        true,
 	"skill2":        true,
 	"skill3":        true,
-	"skill4":        true,
 	"switch_weapon": true,
 	"jump":          true,
 	"dodge":         true,

@@ -63,7 +63,6 @@ class MiniGameRenderer {
         skill1Until: 0,
         skill2Until: 0,
         skill3Until: 0,
-        skill4Until: 0,
         jumpUntil: 0,
         dodgeUntil: 0,
       },
@@ -497,7 +496,6 @@ class MiniGameRenderer {
       battle.cooldowns.skill1Until || 0,
       battle.cooldowns.skill2Until || 0,
       battle.cooldowns.skill3Until || 0,
-      battle.cooldowns.skill4Until || 0,
     ];
     const skillSummary = skillTimes.map((value, index) => `技${index + 1} ${Math.max(0, Math.ceil((value - now()) / 100) / 10)}s`).join('  ');
     ctx.fillText(`普攻 ${Math.max(0, Math.ceil((weaponUntil - now()) / 100) / 10)}s  切武器 ${Math.max(0, Math.ceil((switchUntil - now()) / 100) / 10)}s`, rightX, panelY + 22);
@@ -683,30 +681,12 @@ class MiniGameRenderer {
     });
     frameSync.on('hit', (hit) => {
       this._pushDamageText(hit.targetId, hit.damage > 0 ? `-${hit.damage}` : '挡', hit.parried ? '#fbbf24' : '#fca5a5');
-      this._pushCombatEffect({
-        type: hit.effectType || 'impact',
-        playerId: hit.targetId,
-        roleKey: hit.attackerRoleKey,
-        until: now() + 320,
-      });
     });
     frameSync.on('parry', (hit) => {
       this._pushDamageText(hit.targetId, '盾反', '#fde68a');
       if (hit.counterDamage > 0 && hit.counterTargetId) {
         this._pushDamageText(hit.counterTargetId, `-${hit.counterDamage}`, '#fbbf24');
       }
-      this._pushCombatEffect({
-        type: 'parryShield',
-        playerId: hit.defenderId || hit.targetId,
-        roleKey: hit.defenderRoleKey,
-        until: now() + 400,
-      });
-      this._pushCombatEffect({
-        type: 'counterBurst',
-        playerId: hit.counterTargetId || hit.attackerId,
-        roleKey: hit.defenderRoleKey,
-        until: now() + 380,
-      });
     });
     frameSync.on('player_dead', (data) => this._pushDamageText(data.deadId, '击倒', '#ffffff'));
     frameSync.on('game_over', () => {
@@ -732,7 +712,6 @@ class MiniGameRenderer {
     this._battle.cooldowns.skill1Until = 0;
     this._battle.cooldowns.skill2Until = 0;
     this._battle.cooldowns.skill3Until = 0;
-    this._battle.cooldowns.skill4Until = 0;
     this._battle.cooldowns.jumpUntil = 0;
     this._battle.cooldowns.dodgeUntil = 0;
     this._entityEffectCache.clear();
@@ -768,7 +747,6 @@ class MiniGameRenderer {
     this._battle.cooldowns.skill1Until = 0;
     this._battle.cooldowns.skill2Until = 0;
     this._battle.cooldowns.skill3Until = 0;
-    this._battle.cooldowns.skill4Until = 0;
     this._battle.cooldowns.jumpUntil = 0;
     this._battle.cooldowns.dodgeUntil = 0;
     this._joystickTouchId = null;
@@ -933,7 +911,6 @@ class MiniGameRenderer {
       skill1: this._battle.cooldowns.skill1Until || 0,
       skill2: this._battle.cooldowns.skill2Until || 0,
       skill3: this._battle.cooldowns.skill3Until || 0,
-      skill4: this._battle.cooldowns.skill4Until || 0,
     };
 
     return [
@@ -960,8 +937,8 @@ class MiniGameRenderer {
       {
         id: 'skill1',
         label: '技1',
-        cx: attackX - 26,
-        cy: attackY - 30,
+        cx: attackX - 40,
+        cy: attackY - 24,
         radius: 12,
         color: '#7c3aed',
         disabled: () => skillCooldowns.skill1 > now(),
@@ -977,8 +954,8 @@ class MiniGameRenderer {
       {
         id: 'skill2',
         label: '技2',
-        cx: attackX - 50,
-        cy: attackY + 2,
+        cx: attackX - 54,
+        cy: attackY + 12,
         radius: 12,
         color: '#8b5cf6',
         disabled: () => skillCooldowns.skill2 > now(),
@@ -994,8 +971,8 @@ class MiniGameRenderer {
       {
         id: 'skill3',
         label: '技3',
-        cx: attackX - 22,
-        cy: attackY + 34,
+        cx: attackX - 16,
+        cy: attackY + 52,
         radius: 12,
         color: '#9333ea',
         disabled: () => skillCooldowns.skill3 > now(),
@@ -1006,23 +983,6 @@ class MiniGameRenderer {
           this._battle.cooldowns.skill3Until = now() + 1400;
           this._previewLocalAction('skill3', '技3');
           this._input.triggerAction('skill3');
-        },
-      },
-      {
-        id: 'skill4',
-        label: '技4',
-        cx: attackX + 16,
-        cy: attackY + 38,
-        radius: 12,
-        color: '#a855f7',
-        disabled: () => skillCooldowns.skill4 > now(),
-        onPress: () => {
-          if (skillCooldowns.skill4 > now()) {
-            return;
-          }
-          this._battle.cooldowns.skill4Until = now() + 1600;
-          this._previewLocalAction('skill4', '技4');
-          this._input.triggerAction('skill4');
         },
       },
       {
@@ -1107,29 +1067,12 @@ class MiniGameRenderer {
     const activeIds = new Set();
     world.getAllEntities().forEach((entity) => {
       activeIds.add(entity.playerId);
-      const signature = `${entity.state}:${entity.currentActionKind}:${entity.currentAttack ? entity.currentAttack.effectType : ''}`;
+      const signature = `${entity.state}:${entity.currentActionKind}:${entity.currentSkillSlot || 0}`;
       const previous = this._entityEffectCache.get(entity.playerId);
       if (previous !== signature) {
         this._entityEffectCache.set(entity.playerId, signature);
-        if (entity.state === 'dodging') {
-          this._pushCombatEffect({ type: 'dashTrail', playerId: entity.playerId, roleKey: entity.roleKey, until: now() + 220 });
-        } else if (entity.state === 'blocking') {
-          this._pushCombatEffect({
-            type: 'shieldGuard',
-            playerId: entity.playerId,
-            roleKey: entity.roleKey,
-            weaponKey: entity.weaponKey,
-            until: now() + 180,
-          });
-        } else if (entity.state === 'attack_active' && entity.currentAttack) {
-          this._pushCombatEffect({
-            type: entity.currentAttack.effectType,
-            playerId: entity.playerId,
-            roleKey: entity.roleKey,
-            weaponKey: entity.weaponKey,
-            attackType: entity.currentAttack.attackType,
-            until: now() + 280,
-          });
+        if (entity.state === 'attack_active' && entity.currentAttack && entity.currentAttack.attackType === 'ranged') {
+          this._spawnProjectileForEntity(entity);
         }
       }
     });
@@ -1146,156 +1089,81 @@ class MiniGameRenderer {
   }
 
   _drawBattleEffects(arena) {
-    const ctx = this.ctx;
     (this._battle.effects || []).forEach((effect) => {
-      const entity = effect.playerId && this._battle.world ? this._battle.world.getEntity(effect.playerId) : null;
-      const position = entity ? this._mapToArena(entity.posX, entity.posY, arena) : { x: effect.x || 0, y: effect.y || 0 };
-      const weaponConfig =
-        GameConfig.WEAPON_CONFIGS[(entity && entity.weaponKey) || effect.weaponKey] || null;
-      const role = GameConfig.ROLE_CONFIGS[effect.roleKey] || GameConfig.ROLE_CONFIGS.warrior;
       const progress = Math.min(1, Math.max(0, (now() - effect.startedAt) / Math.max(1, effect.until - effect.startedAt)));
-      ctx.save();
-      ctx.globalAlpha = Math.max(0.12, 1 - progress);
-      ctx.strokeStyle = (weaponConfig && weaponConfig.effectColor) || role.colors.accent;
-      ctx.fillStyle = (weaponConfig && weaponConfig.effectColor) || role.colors.primary;
-      ctx.lineWidth = 2;
-
-      switch (effect.type) {
-        case 'shieldGuard':
-        case 'parryShield': {
-          const dir = entity && entity.facingRight ? 1 : -1;
-          const shieldX = position.x + dir * 16;
-          const shieldY = position.y - 8;
-          ctx.beginPath();
-          ctx.moveTo(shieldX, shieldY - 16);
-          ctx.lineTo(shieldX + dir * 12, shieldY - 10);
-          ctx.lineTo(shieldX + dir * 12, shieldY + 8);
-          ctx.lineTo(shieldX, shieldY + 18);
-          ctx.lineTo(shieldX - dir * 8, shieldY + 6);
-          ctx.lineTo(shieldX - dir * 8, shieldY - 8);
-          ctx.closePath();
-          ctx.stroke();
-          if (effect.type === 'parryShield') {
-            ctx.beginPath();
-            ctx.arc(shieldX, shieldY, 14 + progress * 10, 0, Math.PI * 2);
-            ctx.stroke();
-          }
-          break;
-        }
-        case 'dashTrail':
-          ctx.beginPath();
-          ctx.moveTo(position.x - 18, position.y + 4);
-          ctx.lineTo(position.x + 18, position.y - 6);
-          ctx.stroke();
-          break;
-        case 'slash':
-        case 'swordSlash':
-          ctx.beginPath();
-          ctx.arc(position.x, position.y - 6, 20 + progress * 8, Math.PI * 1.1, Math.PI * 1.85);
-          ctx.stroke();
-          break;
-        case 'shockwave':
-        case 'nova':
-        case 'chiWave':
-          ctx.beginPath();
-          ctx.arc(position.x, position.y - 6, 12 + progress * 22, 0, Math.PI * 2);
-          ctx.stroke();
-          break;
-        case 'bladeStorm':
-        case 'comboBurst':
-          ctx.beginPath();
-          ctx.arc(position.x, position.y - 8, 10 + progress * 18, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.arc(position.x, position.y - 8, 18 + progress * 18, Math.PI * 0.3, Math.PI * 1.3);
-          ctx.stroke();
-          break;
-        case 'meteorSlash':
-        case 'meteorOrb':
-          ctx.beginPath();
-          ctx.moveTo(position.x, position.y - 34);
-          ctx.lineTo(position.x + 12, position.y - 12);
-          ctx.lineTo(position.x - 12, position.y - 12);
-          ctx.closePath();
-          ctx.stroke();
-          break;
-        case 'chargeSlash':
-        case 'shoulderRush':
-          ctx.beginPath();
-          ctx.moveTo(position.x - 6, position.y - 6);
-          ctx.lineTo(position.x + 42, position.y - 6);
-          ctx.stroke();
-          break;
-        case 'arcaneBeam':
-        case 'piercingShot':
-          ctx.beginPath();
-          ctx.moveTo(position.x, position.y - 18);
-          ctx.lineTo(position.x + (entity && entity.facingRight ? 72 : -72), position.y - 18);
-          ctx.stroke();
-          break;
-        case 'arcaneSeal':
-          ctx.beginPath();
-          ctx.arc(position.x, position.y - 18, 14 + progress * 14, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.moveTo(position.x - 10, position.y - 18);
-          ctx.lineTo(position.x + 10, position.y - 18);
-          ctx.moveTo(position.x, position.y - 28);
-          ctx.lineTo(position.x, position.y - 8);
-          ctx.stroke();
-          break;
-        case 'bolt':
-        case 'arrow':
-        case 'volley': {
-          const entityDirection = entity && entity.facingRight ? 1 : -1;
-          const tipX = position.x + entityDirection * (effect.type === 'volley' ? 56 : 40);
-          const tipY = position.y - 12;
-          ctx.beginPath();
-          ctx.moveTo(position.x, position.y - 18);
-          ctx.lineTo(tipX, tipY);
-          ctx.stroke();
-          if (effect.type === 'volley') {
-            ctx.beginPath();
-            ctx.moveTo(position.x, position.y - 18);
-            ctx.lineTo(tipX, tipY - 12);
-            ctx.moveTo(position.x, position.y - 18);
-            ctx.lineTo(tipX, tipY + 12);
-            ctx.stroke();
-          }
-          break;
-        }
-        case 'arrowRain':
-        case 'falconBurst':
-          ctx.beginPath();
-          ctx.moveTo(position.x - 12, position.y - 44);
-          ctx.lineTo(position.x, position.y - 16);
-          ctx.lineTo(position.x + 12, position.y - 44);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.moveTo(position.x - 22, position.y - 38);
-          ctx.lineTo(position.x - 8, position.y - 14);
-          ctx.moveTo(position.x + 22, position.y - 38);
-          ctx.lineTo(position.x + 8, position.y - 14);
-          ctx.stroke();
-          break;
-        case 'uppercut':
-          ctx.beginPath();
-          ctx.moveTo(position.x, position.y + 2);
-          ctx.lineTo(position.x, position.y - 34);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.arc(position.x, position.y - 36, 8 + progress * 8, 0, Math.PI * 2);
-          ctx.stroke();
-          break;
-        case 'counterBurst':
-        case 'impact':
-        default:
-          ctx.beginPath();
-          ctx.arc(position.x, position.y - 10, 8 + progress * 10, 0, Math.PI * 2);
-          ctx.fill();
-          break;
+      if (effect.type !== 'projectile') {
+        return;
       }
-      ctx.restore();
+      const worldX = effect.fromX + (effect.toX - effect.fromX) * progress;
+      const worldY = effect.fromY + (effect.toY - effect.fromY) * progress;
+      const position = this._mapToArena(worldX, worldY, arena);
+      const spriteNames = effect.spriteNames || [];
+      const frameIndex = Math.min(
+        spriteNames.length - 1,
+        Math.max(0, Math.floor(progress * Math.max(1, spriteNames.length)))
+      );
+      const spriteName = spriteNames[frameIndex] || spriteNames[0];
+      if (!spriteName || !this._spineRole) {
+        return;
+      }
+      this._spineRole.drawRegion(spriteName, position.x, position.y - 18, {
+        width: effect.width,
+        height: effect.height,
+        rotation: effect.rotation || 0,
+        alpha: Math.max(0.2, 1 - progress * 0.65),
+        flipX: Boolean(effect.flipX),
+      });
+    });
+  }
+
+  _findAutoTarget(entity) {
+    if (!this._battle.world || !entity) {
+      return null;
+    }
+    let nearest = null;
+    let bestScore = Number.MAX_SAFE_INTEGER;
+    this._battle.world.getAllEntities().forEach((candidate) => {
+      if (!candidate || !candidate.isAlive || candidate.playerId === entity.playerId) {
+        return;
+      }
+      const score = Math.abs(candidate.posX - entity.posX) + Math.abs(candidate.posY - entity.posY);
+      if (score < bestScore) {
+        bestScore = score;
+        nearest = candidate;
+      }
+    });
+    return nearest;
+  }
+
+  _spawnProjectileForEntity(entity) {
+    if (!entity || !entity.currentAttack || entity.currentAttack.attackType !== 'ranged') {
+      return;
+    }
+    const target = (entity.currentTargetId && this._battle.world && this._battle.world.getEntity(entity.currentTargetId)) || this._findAutoTarget(entity);
+    if (!target) {
+      return;
+    }
+    const spriteNames = entity.currentAttack.projectileSprites || [];
+    if (!spriteNames.length) {
+      return;
+    }
+    const dx = fpToFloat(target.posX - entity.posX);
+    const dy = fpToFloat(target.posY - entity.posY);
+    const rotation = Math.atan2(-dy, dx);
+    const baseSize = entity.currentAttack.projectileScale > 0 ? entity.currentAttack.projectileScale : 0.16;
+    const isArrow = spriteNames[0] === 'Weapon_Arrow';
+    this._pushCombatEffect({
+      type: 'projectile',
+      fromX: entity.posX,
+      fromY: entity.posY,
+      toX: target.posX,
+      toY: target.posY,
+      spriteNames,
+      width: isArrow ? 38 : Math.round(218 * baseSize),
+      height: isArrow ? 18 : Math.round(218 * baseSize),
+      rotation,
+      flipX: false,
+      until: now() + (entity.currentAttack.projectileDuration || 240),
     });
   }
 
@@ -1347,24 +1215,6 @@ class MiniGameRenderer {
       }
     }
     this._pushDamageText(this._battle.localPlayerId, text, '#bfdbfe');
-    if (actionKind === 'block') {
-      this._pushCombatEffect({
-        type: 'shieldGuard',
-        playerId: entity.playerId,
-        roleKey: entity.roleKey,
-        weaponKey: entity.weaponKey,
-        until: now() + 180,
-      });
-    }
-    if (entity.currentAttack && (actionKind === 'weapon' || actionKind.indexOf('skill') === 0)) {
-      this._pushCombatEffect({
-        type: entity.currentAttack.effectType,
-        playerId: entity.playerId,
-        roleKey: entity.roleKey,
-        weaponKey: entity.weaponKey,
-        until: now() + 220,
-      });
-    }
   }
 
   _getCameraState() {

@@ -65,11 +65,11 @@ test('weapon and attack inputs share the same action pipeline while skill uses c
   assert.equal(mage.currentAttack.attackType, 'ranged');
 });
 
-test('switch weapon rotates loadout and exposes four manual skills', () => {
+test('switch weapon rotates loadout and exposes three manual skills', () => {
   const player = new PlayerEntity(1, fpFromInt(100), fpFromInt(100), GameConfig.PLAYER_HP, 'warrior');
 
   assert.equal(player.weaponKey, 'sword');
-  assert.equal(player.availableSkills.length, 4);
+  assert.equal(player.availableSkills.length, 3);
   assert.equal(player.displayRole, '战士');
 
   player.applyInput({ move_x: 0, move_y: 0, actions: ['switch_weapon'] }, 0);
@@ -77,7 +77,19 @@ test('switch weapon rotates loadout and exposes four manual skills', () => {
   assert.equal(player.displayRole, '战士');
   assert.equal(player.displayWeapon, '魔杖');
 
-  player.applyInput({ move_x: 0, move_y: 0, actions: ['skill4'] }, 1);
-  assert.equal(player.currentActionKind, 'skill4');
-  assert.equal(player.currentAttack.effectType, 'meteorOrb');
+  player.applyInput({ move_x: 0, move_y: 0, actions: ['skill3'] }, 1);
+  assert.equal(player.currentActionKind, 'skill3');
+  assert.equal(player.currentAttack.effectType, 'arcaneSeal');
+});
+
+test('ranged attacks lock onto the nearest target automatically', () => {
+  const mage = new PlayerEntity(1, fpFromInt(100), fpFromInt(100), GameConfig.PLAYER_HP, 'mage');
+  const nearTarget = new PlayerEntity(2, fpFromInt(180), fpFromInt(110), GameConfig.PLAYER_HP, 'warrior');
+  const farTarget = new PlayerEntity(3, fpFromInt(420), fpFromInt(160), GameConfig.PLAYER_HP, 'warrior');
+
+  mage.applyInput({ move_x: 0, move_y: 0, actions: ['weapon'] }, 0);
+  mage.refreshTargeting([mage, nearTarget, farTarget]);
+
+  assert.equal(mage.currentTargetId, 2);
+  assert.equal(mage.facingRight, true);
 });
