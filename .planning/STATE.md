@@ -24,14 +24,14 @@ progress:
 
 ## 技术栈选型
 
-- 前端: 微信小游戏 (Cocos Creator 3.x + TypeScript)
+- 前端: 微信前端工程（`project.config.json` + TypeScript，当前未包含标准 `game.json`）
 - 后端: Go 语言
 - 部署: 微信云托管
 - 协议: WebSocket
 
 ## 关键决策
 
-1. 使用微信小游戏作为前端平台
+1. 使用当前 `frontend` 微信前端工程作为前端载体，不预设标准 `game.json` 入口文件存在
 2. 使用 Go 语言开发后端服务器
 3. 部署在微信云托管平台
 4. 采用 WebSocket 实现实时通信
