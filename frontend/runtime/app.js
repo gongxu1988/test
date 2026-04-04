@@ -56,8 +56,6 @@ class MiniGameRuntime {
       throw new Error('当前环境缺少 wx 对象，无法启动小游戏 runtime');
     }
 
-    this._initCloud();
-
     this._log('info', '原生小游戏 runtime 启动', {
       transportMode: this.state.transportMode,
       apiBaseUrl: this.state.apiBaseUrl,
@@ -71,9 +69,10 @@ class MiniGameRuntime {
       this._log('warn', '设置常亮屏失败', { error: error.message });
     }
 
-    if (this.state.transportMode === 'cloud-container') {
-      this._log('info', '当前使用 wx.cloud 云调用链路，无需域名白名单', {
-        cloudContainer: this.state.cloudContainer,
+    if (this.state.transportMode === 'direct-cloud') {
+      this._log('info', '当前使用云托管公网地址直连链路', {
+        apiBaseUrl: this.state.apiBaseUrl,
+        wsBaseUrl: this.state.wsBaseUrl,
       });
     } else if (config.hasApiOverride()) {
       this._log('warn', '当前未走云调用，正在使用显式覆盖地址', {
@@ -131,26 +130,6 @@ class MiniGameRuntime {
     this.state.apiBaseUrl = config.getApiBaseUrl();
     this.state.wsBaseUrl = config.getWebSocketBaseUrl();
     this.state.cloudContainer = config.getCloudContainerConfig();
-  }
-
-  _initCloud() {
-    const wxApi = getWx();
-    if (!wxApi || !wxApi.cloud || !wxApi.cloud.init) {
-      if (this.state.transportMode === 'cloud-container') {
-        this._log('warn', '已配置云调用，但当前环境不支持 wx.cloud，调用可能失败');
-      }
-      return;
-    }
-
-    try {
-      wxApi.cloud.init({
-        env: this.state.cloudContainer.envId || undefined,
-        traceUser: true,
-      });
-      this._log('info', 'wx.cloud 初始化完成', this.state.cloudContainer);
-    } catch (error) {
-      this._log('warn', 'wx.cloud 初始化失败', { error: error.message });
-    }
   }
 
   _restoreSession() {
@@ -411,7 +390,6 @@ class MiniGameRuntime {
     config.setCloudContainerConfig(envId, service);
     this.disconnectSocket();
     this._refreshConfig();
-    this._initCloud();
     this._log('info', '已更新云调用配置', {
       transportMode: this.state.transportMode,
       cloudContainer: this.state.cloudContainer,
@@ -423,7 +401,6 @@ class MiniGameRuntime {
     config.clearCloudContainerConfig();
     this.disconnectSocket();
     this._refreshConfig();
-    this._initCloud();
     this._log('info', '已清除云调用配置', {
       transportMode: this.state.transportMode,
       cloudContainer: this.state.cloudContainer,

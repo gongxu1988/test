@@ -6,8 +6,8 @@ const CLOUD_SERVICE_KEY = 'mini_runtime_cloud_service';
 const SESSION_TOKEN_KEY = 'mini_runtime_token';
 const SESSION_USER_ID_KEY = 'mini_runtime_user_id';
 
-const PROD_API_URL = 'https://REPLACE_WITH_CLOUD_DOMAIN.ap-shanghai.run.tcloudbase.com';
-const DEV_API_URL = 'http://127.0.0.1:8080';
+const PROD_API_URL = 'https://golang-sw1s-241887-4-1418847508.sh.run.tcloudbase.com';
+const PROD_WS_BASE_URL = 'wss://golang-sw1s-prod-2g7hirs35f17b2dc-1418847508.ap-shanghai.run.wxcloudrun.com';
 const DEFAULT_CLOUD_ENV_ID = 'prod-2g7hirs35f17b2dc';
 const DEFAULT_CLOUD_SERVICE = 'golang-sw1s';
 
@@ -137,15 +137,11 @@ function getCloudContainerConfig() {
 }
 
 function getTransportMode() {
-  if (hasCloudContainerConfig()) {
-    return 'cloud-container';
-  }
-
   if (hasApiOverride()) {
     return 'direct-http';
   }
 
-  return 'direct-http';
+  return 'direct-cloud';
 }
 
 function isCloudConfigured() {
@@ -153,21 +149,19 @@ function isCloudConfigured() {
 }
 
 function getApiBaseUrl() {
-  if (getTransportMode() === 'cloud-container') {
-    if (isCloudConfigured()) {
-      return normalizeBaseUrl(PROD_API_URL);
-    }
-    return '';
-  }
-
   const override = getApiOverride();
   if (override) {
     return override;
   }
-  return normalizeBaseUrl(DEV_API_URL);
+
+  return normalizeBaseUrl(PROD_API_URL);
 }
 
 function getWebSocketBaseUrl() {
+  if (getTransportMode() === 'direct-cloud') {
+    return normalizeBaseUrl(PROD_WS_BASE_URL);
+  }
+
   return getApiBaseUrl().replace(/^http/i, 'ws');
 }
 
@@ -178,7 +172,7 @@ module.exports = {
   SESSION_TOKEN_KEY,
   SESSION_USER_ID_KEY,
   PROD_API_URL,
-  DEV_API_URL,
+  PROD_WS_BASE_URL,
   DEFAULT_CLOUD_ENV_ID,
   DEFAULT_CLOUD_SERVICE,
   readStorage,
