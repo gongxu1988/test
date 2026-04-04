@@ -193,6 +193,7 @@ function getEntityAnimationSpec(entity, resolved, instance) {
       spec.timeScale = isSkillAction ? 1.05 : 1.25;
       return spec;
     case 'hurt':
+    case 'knocked':
     case 'stunned':
       spec.name = resolved.hurt;
       spec.loop = false;
@@ -218,6 +219,7 @@ class SpineRoleRenderer {
     this._image = null;
     this._baseBounds = { width: 1, height: 1 };
     this._instances = new Map();
+    this._drawableRegionCache = new Map();
     this._renderer = new spine.SkeletonRenderer(ctx);
     this._renderer.triangleRendering = true;
   }
@@ -239,14 +241,16 @@ class SpineRoleRenderer {
     if (!this._isReady || !this._atlas || !this._image || !name) {
       return false;
     }
-    const region = this._atlas.findRegion(name);
+    const region = this._resolveDrawableRegion(name);
     if (!region) {
       return false;
     }
 
     const ctx = this._ctx;
-    const width = Math.max(1, Math.round((options && options.width) || region.width));
-    const height = Math.max(1, Math.round((options && options.height) || region.height));
+    const naturalWidth = region.originalWidth || region.width || 1;
+    const naturalHeight = region.originalHeight || region.height || 1;
+    const width = Math.max(1, Math.round((options && options.width) || naturalWidth));
+    const height = Math.max(1, Math.round((options && options.height) || naturalHeight));
     const rotation = (options && options.rotation) || 0;
     const alpha = options && options.alpha !== undefined ? options.alpha : 1;
     const flipX = Boolean(options && options.flipX);
@@ -277,7 +281,56 @@ class SpineRoleRenderer {
     if (!this._isReady || !this._atlas || !name) {
       return false;
     }
-    return Boolean(this._atlas.findRegion(name));
+    return Boolean(this._resolveDrawableRegion(name));
+  }
+
+  _resolveDrawableRegion(name) {
+    if (!name || !this._atlas) {
+      return null;
+    }
+    if (this._drawableRegionCache.has(name)) {
+      return this._drawableRegionCache.get(name);
+    }
+
+    const atlasRegion = this._atlas.findRegion(name);
+    if (atlasRegion) {
+      this._drawableRegionCache.set(name, atlasRegion);
+      return atlasRegion;
+    }
+
+    const attachmentRegion = this._findAttachmentDrawableRegion(name);
+    this._drawableRegionCache.set(name, attachmentRegion || null);
+    return attachmentRegion || null;
+  }
+
+  _findAttachmentDrawableRegion(name) {
+    const skins = this._skeletonData && Array.isArray(this._skeletonData.skins)
+      ? this._skeletonData.skins
+      : [];
+    for (let skinIndex = 0; skinIndex < skins.length; skinIndex += 1) {
+      const skin = skins[skinIndex];
+      if (!skin) {
+        continue;
+      }
+      const attachments = typeof skin.getAttachments === 'function'
+        ? skin.getAttachments()
+        : [];
+      for (let entryIndex = 0; entryIndex < attachments.length; entryIndex += 1) {
+        const entry = attachments[entryIndex];
+        const attachment = entry && entry.attachment;
+        if (!attachment || !attachment.region) {
+          continue;
+        }
+        if (
+          (entry && entry.name === name) ||
+          attachment.name === name ||
+          attachment.path === name
+        ) {
+          return attachment.region;
+        }
+      }
+    }
+    return null;
   }
 
   drawEntity(entity, x, y, options) {
@@ -418,6 +471,7 @@ class SpineRoleRenderer {
     this._atlas = atlas;
     this._image = image;
     this._skeletonData = skeletonData;
+    this._drawableRegionCache = new Map();
     this._resolvedAnimations = resolveAnimationCatalog(
       new Set((skeletonData.animations || []).map((animation) => animation.name)),
       config.getRoleSpineAnimationAliases()

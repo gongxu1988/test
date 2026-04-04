@@ -1,6 +1,7 @@
 'use strict';
 
 const { GameConfig } = require('./game-config');
+const { fpMul } = require('./fixed-point');
 
 class CollisionSystem {
   static overlap(a, b) {
@@ -17,10 +18,18 @@ class CollisionSystem {
   }
 
   static getHitbox(entity, attackData) {
-    const dir = entity.facingRight ? 1 : -1;
+    const aimX = Number(entity.attackAimX || 0);
+    const aimY = Number(entity.attackAimY || 0);
+    const hasAim = aimX !== 0 || aimY !== 0;
+    const offsetX = hasAim
+      ? fpMul(attackData.hitbox.offsetX, aimX)
+      : attackData.hitbox.offsetX * (entity.facingRight ? 1 : -1);
+    const offsetY = hasAim
+      ? fpMul(attackData.hitbox.offsetX, aimY)
+      : 0;
     return {
-      x: entity.posX + attackData.hitbox.offsetX * dir,
-      y: entity.posY + attackData.hitbox.offsetY,
+      x: entity.posX + offsetX,
+      y: entity.posY + offsetY + attackData.hitbox.offsetY,
       hw: attackData.hitbox.halfWidth,
       hh: attackData.hitbox.halfHeight,
     };

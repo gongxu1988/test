@@ -13,6 +13,7 @@ const PlayerState = {
   Dodging: 'dodging',
   Blocking: 'blocking',
   Hurt: 'hurt',
+  Knocked: 'knocked',
   Stunned: 'stunned',
   Dead: 'dead',
 };
@@ -37,6 +38,9 @@ class PlayerEntity {
     this.currentTargetId = 0;
     this.currentTargetX = 0;
     this.currentTargetY = 0;
+    this.pendingAttack = null;
+    this.pendingActionKind = '';
+    this.pendingSkillSlot = 0;
     this.blockStartFrame = -1;
     this.damageDealt = 0;
     this.damageTaken = 0;
@@ -44,6 +48,12 @@ class PlayerEntity {
     this.deathFrame = -1;
     this.jumpVectorX = 0;
     this.jumpVectorY = 0;
+    this.lastInputAimX = 0;
+    this.lastInputAimY = 0;
+    this.attackAimX = 1000;
+    this.attackAimY = 0;
+    this.currentAttackId = 0;
+    this._attackHitTargets = new Set();
     this._lastMoveActive = false;
 
     const initialWeapon = weaponKey || this._resolveWeaponForRole(roleKey);
@@ -90,6 +100,10 @@ class PlayerEntity {
     const moveX = input && input.move_x ? input.move_x : 0;
     const moveY = input && input.move_y ? input.move_y : 0;
     this._lastMoveActive = moveX !== 0 || moveY !== 0;
+    if (moveX !== 0 || moveY !== 0) {
+      this.lastInputAimX = moveX;
+      this.lastInputAimY = moveY;
+    }
 
     (input.actions || []).forEach((action) => {
       switch (action) {
@@ -143,11 +157,30 @@ class PlayerEntity {
       return;
     }
 
-    if (this.state === PlayerState.Moving && (input.move_x !== 0 || input.move_y !== 0)) {
-      const len = fpDistance(input.move_x, input.move_y);
+    const resolvedInput = this._resolveMovementInput(input);
+    const moveX = resolvedInput.move_x || 0;
+    const moveY = resolvedInput.move_y || 0;
+
+    if (this._canMove()) {
+      if (moveX !== 0 || moveY !== 0) {
+        this.state = PlayerState.Moving;
+        this.stateFrames = 0;
+        if (moveX > 0) {
+          this.facingRight = true;
+        } else if (moveX < 0) {
+          this.facingRight = false;
+        }
+      } else if (this.state === PlayerState.Moving) {
+        this.state = PlayerState.Idle;
+        this.stateFrames = 0;
+      }
+    }
+
+    if (this.state === PlayerState.Moving && (moveX !== 0 || moveY !== 0)) {
+      const len = fpDistance(moveX, moveY);
       if (len > 0) {
-        const dx = fpMul(fpDiv(input.move_x, len), GameConfig.MOVE_SPEED);
-        const dy = fpMul(fpDiv(input.move_y, len), GameConfig.MOVE_SPEED);
+        const dx = fpMul(fpDiv(moveX, len), GameConfig.MOVE_SPEED);
+        const dy = fpMul(fpDiv(moveY, len), GameConfig.MOVE_SPEED);
         this.posX += dx;
         this.posY += dy;
       }
@@ -182,10 +215,7 @@ class PlayerEntity {
         if (this.stateFrames >= this.currentAttack.recoveryFrames) {
           this.state = PlayerState.Idle;
           this.stateFrames = 0;
-          this.currentAttack = null;
-          this.currentActionKind = '';
-          this.currentSkillSlot = 0;
-          this._clearAttackTarget();
+          this._resetAttackState();
         }
         break;
       case PlayerState.Jumping:
@@ -216,6 +246,12 @@ class PlayerEntity {
           this.stateFrames = 0;
         }
         break;
+      case PlayerState.Knocked:
+        if (this.stateFrames >= GameConfig.KNOCKDOWN_DURATION) {
+          this.state = PlayerState.Idle;
+          this.stateFrames = 0;
+        }
+        break;
       case PlayerState.Stunned:
         if (this.stateFrames >= GameConfig.PARRY_STUN_FRAMES) {
           this.state = PlayerState.Idle;
@@ -227,20 +263,25 @@ class PlayerEntity {
     }
   }
 
-  takeDamage(damage, currentFrame) {
+  takeDamage(damageOrAttack, currentFrame) {
     if (this.state === PlayerState.Dead || this.isInvincible) {
       return 0;
     }
 
-    let actualDamage = damage;
+    const incomingAttack =
+      damageOrAttack && typeof damageOrAttack === 'object'
+        ? damageOrAttack
+        : null;
+    const incomingDamage = incomingAttack ? Number(incomingAttack.damage || 0) : Number(damageOrAttack || 0);
+    let actualDamage = incomingDamage;
     let wasParried = false;
 
     if (this.state === PlayerState.Blocking) {
-      if (currentFrame - this.blockStartFrame < GameConfig.PARRY_WINDOW_FRAMES) {
+      if ((incomingAttack && incomingAttack.kind === 'skill') || currentFrame - this.blockStartFrame < GameConfig.PARRY_WINDOW_FRAMES) {
         wasParried = true;
         actualDamage = 0;
       } else {
-        actualDamage = Math.floor(damage * (1 - GameConfig.BLOCK_DAMAGE_REDUCTION));
+        actualDamage = Math.floor(incomingDamage * (1 - GameConfig.BLOCK_DAMAGE_REDUCTION));
       }
     }
 
@@ -266,6 +307,16 @@ class PlayerEntity {
     }
   }
 
+  applyKnockdown(currentFrame) {
+    if (!this.isAlive) {
+      return;
+    }
+    this.state = PlayerState.Knocked;
+    this.stateFrames = 0;
+    this.blockStartFrame = currentFrame;
+    this._resetAttackState();
+  }
+
   _applyDamage(damage, currentFrame) {
     this.hp -= damage;
     this.damageTaken += damage;
@@ -274,19 +325,13 @@ class PlayerEntity {
       this.state = PlayerState.Dead;
       this.deathFrame = currentFrame;
       this.stateFrames = 0;
-      this.currentAttack = null;
-      this.currentActionKind = '';
-      this.currentSkillSlot = 0;
-      this._clearAttackTarget();
+      this._resetAttackState();
       return;
     }
     if (this.state !== PlayerState.Blocking) {
       this.state = PlayerState.Hurt;
       this.stateFrames = 0;
-      this.currentAttack = null;
-      this.currentActionKind = '';
-      this.currentSkillSlot = 0;
-      this._clearAttackTarget();
+      this._resetAttackState();
     }
   }
 
@@ -321,12 +366,8 @@ class PlayerEntity {
     if (!this._canAct()) {
       return;
     }
-    this.state = PlayerState.AttackStartup;
-    this.stateFrames = 0;
-    this.currentAttack = this.weaponConfig.weaponAttack;
-    this.currentActionKind = 'weapon';
-    this.currentSkillSlot = 0;
-    this._clearAttackTarget();
+    this._queueAttack(this.weaponConfig.weaponAttack, 'weapon', 0);
+    this._startQueuedAttack();
   }
 
   _trySkill(slot) {
@@ -337,12 +378,8 @@ class PlayerEntity {
     if (!attack) {
       return;
     }
-    this.state = PlayerState.AttackStartup;
-    this.stateFrames = 0;
-    this.currentAttack = attack;
-    this.currentActionKind = attack.actionKey;
-    this.currentSkillSlot = attack.skillSlot;
-    this._clearAttackTarget();
+    this._queueAttack(attack, attack.actionKey, attack.skillSlot);
+    this._startQueuedAttack();
   }
 
   _trySwitchWeapon() {
@@ -353,6 +390,7 @@ class PlayerEntity {
     if (this.state === PlayerState.Blocking) {
       this.stopBlocking();
     }
+    this._resetAttackState();
     const currentIndex = GameConfig.WEAPON_ROTATION.indexOf(this.weaponKey);
     const nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % GameConfig.WEAPON_ROTATION.length;
     this._equipWeapon(GameConfig.WEAPON_ROTATION[nextIndex]);
@@ -383,33 +421,23 @@ class PlayerEntity {
   }
 
   refreshTargeting(entities) {
-    if (!this.currentAttack || this.currentAttack.attackType !== 'ranged' || !this.isAlive) {
+    if (!this.isAlive) {
       return;
     }
 
-    let nearest = null;
-    let bestDistance = Number.MAX_SAFE_INTEGER;
-    (entities || []).forEach((entity) => {
-      if (!entity || !entity.isAlive || entity.playerId === this.playerId) {
-        return;
-      }
-      const dx = entity.posX - this.posX;
-      const dy = entity.posY - this.posY;
-      const score = Math.abs(dx) + Math.abs(dy);
-      if (score < bestDistance) {
-        nearest = entity;
-        bestDistance = score;
-      }
-    });
-
-    if (!nearest) {
+    if (!this.currentTargetId) {
       return;
     }
 
-    this.currentTargetId = nearest.playerId;
-    this.currentTargetX = nearest.posX;
-    this.currentTargetY = nearest.posY;
-    this.facingRight = nearest.posX >= this.posX;
+    const lockedTarget = (entities || []).find((entity) => entity && entity.isAlive && entity.playerId === this.currentTargetId);
+    if (!lockedTarget) {
+      this._clearAttackTarget();
+      return;
+    }
+
+    this.currentTargetX = lockedTarget.posX;
+    this.currentTargetY = lockedTarget.posY;
+    this.facingRight = lockedTarget.posX >= this.posX;
   }
 
   _clearAttackTarget() {
@@ -422,6 +450,7 @@ class PlayerEntity {
     if (!this._canAct()) {
       return;
     }
+    this._resetAttackState();
     this.state = PlayerState.Dodging;
     this.stateFrames = 0;
     this.isInvincible = true;
@@ -431,9 +460,95 @@ class PlayerEntity {
     if (!(this._canAct() || this.state === PlayerState.Blocking)) {
       return;
     }
+    this._clearPendingAttack();
     this.state = PlayerState.Blocking;
     this.stateFrames = 0;
     this.blockStartFrame = currentFrame;
+  }
+
+  hasHitTarget(targetId) {
+    return this._attackHitTargets.has(Number(targetId || 0));
+  }
+
+  markHitTarget(targetId) {
+    this._attackHitTargets.add(Number(targetId || 0));
+  }
+
+  _queueAttack(attack, actionKind, skillSlot) {
+    this.pendingAttack = attack || null;
+    this.pendingActionKind = actionKind || 'weapon';
+    this.pendingSkillSlot = Number(skillSlot || 0);
+  }
+
+  _startQueuedAttack() {
+    if (!this.pendingAttack || !this._canAct()) {
+      return false;
+    }
+    this.state = PlayerState.AttackStartup;
+    this.stateFrames = 0;
+    this.currentAttack = this.pendingAttack;
+    this.currentActionKind = this.pendingActionKind || 'weapon';
+    this.currentSkillSlot = this.pendingSkillSlot || 0;
+    this._resolveAttackAim();
+    this.currentAttackId += 1;
+    this._attackHitTargets.clear();
+    this._clearPendingAttack();
+    return true;
+  }
+
+  _clearPendingAttack() {
+    this.pendingAttack = null;
+    this.pendingActionKind = '';
+    this.pendingSkillSlot = 0;
+  }
+
+  _resetAttackState() {
+    this.currentAttack = null;
+    this.currentActionKind = '';
+    this.currentSkillSlot = 0;
+    this.attackAimX = this.facingRight ? 1000 : -1000;
+    this.attackAimY = 0;
+    this._attackHitTargets.clear();
+    this._clearPendingAttack();
+    this._clearAttackTarget();
+  }
+
+  _resolveMovementInput(input) {
+    const rawMoveX = input && input.move_x ? input.move_x : 0;
+    const rawMoveY = input && input.move_y ? input.move_y : 0;
+    return { move_x: rawMoveX, move_y: rawMoveY };
+  }
+
+  _isTargetInAttackRange(dx, dy, attack) {
+    if (!attack || !attack.hitbox) {
+      return false;
+    }
+    const absDx = Math.abs(dx);
+    const absDy = Math.abs(dy);
+    if (attack.attackType === 'ranged') {
+      const maxDx = attack.rangeX || (attack.hitbox.offsetX + attack.hitbox.halfWidth);
+      const maxDy = attack.rangeY || Math.max(attack.hitbox.halfHeight * 6, attack.hitbox.offsetX / 2);
+      return absDx <= maxDx && absDy <= maxDy;
+    }
+    const maxDx = (attack.rangeX || (attack.hitbox.offsetX + attack.hitbox.halfWidth)) + GameConfig.PLAYER_HURTBOX.halfWidth;
+    const maxDy = (attack.rangeY || attack.hitbox.halfHeight) + GameConfig.PLAYER_HURTBOX.halfHeight;
+    return absDx <= maxDx && absDy <= maxDy;
+  }
+
+  _resolveAttackAim() {
+    const dx = this.lastInputAimX || (this.currentTargetId ? this.currentTargetX - this.posX : 0);
+    const dy = this.lastInputAimY || (this.currentTargetId ? this.currentTargetY - this.posY : 0);
+    const len = fpDistance(dx, dy);
+    if (len > 0) {
+      this.attackAimX = fpDiv(dx, len);
+      this.attackAimY = fpDiv(dy, len);
+      if (dx !== 0) {
+        this.facingRight = dx > 0;
+      }
+      return;
+    }
+    this.attackAimX = this.facingRight ? 1000 : -1000;
+    this.attackAimY = 0;
   }
 }
 

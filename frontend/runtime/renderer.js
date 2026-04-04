@@ -59,6 +59,8 @@ class MiniGameRenderer {
       effects: [],
       shakeUntil: 0,
       shakeStrength: 0,
+      impactUntil: 0,
+      impactStrength: 0,
       cooldowns: {
         attackUntil: 0,
         weaponUntil: 0,
@@ -373,6 +375,7 @@ class MiniGameRenderer {
     const arena = this._getArenaRect();
     const localPlayer = battle.world ? battle.world.localPlayer : null;
     this._frameShakeOffset = this._getCameraShakeOffset();
+    const impact = this._getImpactPulse();
 
     this._drawCard(84, 12, 148, 42, 'rgba(15, 27, 49, 0.88)');
     ctx.fillStyle = '#e2e8f0';
@@ -381,14 +384,6 @@ class MiniGameRenderer {
     ctx.fillStyle = '#94a3b8';
     ctx.font = '11px sans-serif';
     ctx.fillText(`房间 ${battle.roomId || (state.currentRoom && state.currentRoom.id) || '-'}`, 102, 52);
-
-    this._drawButton('退房', 12, 14, 62, 32, async () => {
-      const currentRoom = this.runtime.snapshot().currentRoom;
-      if (currentRoom && currentRoom.id) {
-        await this.runtime.leaveRoom(currentRoom.id);
-      }
-      this._teardownBattle();
-    }, 10, '#475569');
 
     ctx.fillStyle = '#08111f';
     ctx.fillRect(arena.x, arena.y, arena.w, arena.h);
@@ -404,7 +399,15 @@ class MiniGameRenderer {
     ctx.stroke();
 
     if (battle.world) {
-      this._drawAttackRange(arena, localPlayer);
+      ctx.save();
+      if (impact > 0) {
+        const centerX = arena.x + arena.w / 2;
+        const centerY = arena.y + arena.h / 2;
+        const scale = 1 + impact * 0.018;
+        ctx.translate(centerX, centerY);
+        ctx.scale(scale, scale);
+        ctx.translate(-centerX, -centerY);
+      }
       const entities = battle.world.getAllEntities().slice().sort((left, right) => left.posY - right.posY);
       entities.forEach((entity) => {
         const radius = entity.playerId === battle.localPlayerId ? 14 : 12;
@@ -457,9 +460,14 @@ class MiniGameRenderer {
           entity.playerId === battle.localPlayerId
         );
       });
+      ctx.restore();
     }
 
     this._drawBattleEffects(arena);
+    if (impact > 0) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.12, impact * 0.12)})`;
+      ctx.fillRect(arena.x, arena.y, arena.w, arena.h);
+    }
     this._drawMiniMap(arena);
 
     battle.damageTexts.forEach((item) => {
@@ -690,6 +698,9 @@ class MiniGameRenderer {
       this._spawnRangedEffectForHit(hit);
       this._spawnHitEffect(hit);
       this._pushDamageText(hit.targetId, hit.damage > 0 ? `-${hit.damage}` : '挡', hit.parried ? '#fbbf24' : '#fca5a5');
+      if (hit.knockedDown) {
+        this._pushDamageText(hit.targetId, '击倒', '#ffffff');
+      }
     });
     frameSync.on('parry', (hit) => {
       this._spawnRangedEffectForHit(hit);
@@ -722,6 +733,8 @@ class MiniGameRenderer {
     this._battle.effects = [];
     this._battle.shakeUntil = 0;
     this._battle.shakeStrength = 0;
+    this._battle.impactUntil = 0;
+    this._battle.impactStrength = 0;
     this._battle.cooldowns.attackUntil = 0;
     this._battle.cooldowns.weaponUntil = 0;
     this._battle.cooldowns.weaponSwitchUntil = 0;
@@ -759,6 +772,8 @@ class MiniGameRenderer {
     this._battle.effects = [];
     this._battle.shakeUntil = 0;
     this._battle.shakeStrength = 0;
+    this._battle.impactUntil = 0;
+    this._battle.impactStrength = 0;
     this._battle.cooldowns.attackUntil = 0;
     this._battle.cooldowns.weaponUntil = 0;
     this._battle.cooldowns.weaponSwitchUntil = 0;
@@ -1122,34 +1137,288 @@ class MiniGameRenderer {
     });
   }
 
+  _pushBurstEffect(playerId, options) {
+    if (!this._battle.world) {
+      return;
+    }
+    const entity = this._battle.world.getEntity(playerId);
+    if (!entity) {
+      return;
+    }
+    this._pushCombatEffect({
+      type: 'burst',
+      anchorId: playerId,
+      layer: (options && options.layer) || 2,
+      offsetY: (options && options.offsetY) || -14,
+      radius: (options && options.radius) || 26,
+      palette: (options && options.palette) || null,
+      shape: (options && options.shape) || 'ring',
+      until: now() + ((options && options.duration) || 160),
+    });
+  }
+
+  _pushResidualEffect(playerId, options) {
+    if (!this._battle.world) {
+      return;
+    }
+    const entity = this._battle.world.getEntity(playerId);
+    if (!entity) {
+      return;
+    }
+    this._pushCombatEffect({
+      type: 'residual',
+      anchorId: playerId,
+      layer: (options && options.layer) || 1,
+      offsetY: (options && options.offsetY) || -10,
+      radius: (options && options.radius) || 24,
+      palette: (options && options.palette) || null,
+      shape: (options && options.shape) || 'ring',
+      until: now() + ((options && options.duration) || 220),
+    });
+  }
+
   _shakeBattle(strength, durationMs) {
     this._battle.shakeStrength = Math.max(this._battle.shakeStrength || 0, strength || 0);
     this._battle.shakeUntil = Math.max(this._battle.shakeUntil || 0, now() + (durationMs || 80));
+  }
+
+  _impactBattle(strength, durationMs) {
+    this._battle.impactStrength = Math.max(this._battle.impactStrength || 0, strength || 0);
+    this._battle.impactUntil = Math.max(this._battle.impactUntil || 0, now() + (durationMs || 70));
   }
 
   _getHitEffectSprites(hit) {
     if (!hit) {
       return [];
     }
-    if (hit.attackType === 'ranged') {
-      return hit.attackerRoleKey === 'mage'
-        ? ['frame_015', 'frame_011', 'frame_006']
-        : ['Weapon_Arrow', 'frame_006'];
+    switch (hit.effectType) {
+      case 'arcaneSeal':
+        return ['frame_002', 'frame_015', 'frame_011'];
+      case 'arcaneBeam':
+        return ['frame_011', 'frame_015', 'frame_006'];
+      case 'meteorOrb':
+        return ['frame_015', 'frame_006', 'frame_011'];
+      case 'arrowRain':
+        return ['frame_015', 'frame_004', 'frame_006'];
+      case 'piercingShot':
+        return ['frame_011', 'frame_004', 'frame_006'];
+      case 'volley':
+        return ['frame_004', 'frame_015', 'frame_006'];
+      case 'meteorSlash':
+        return ['frame_015', 'frame_006', 'frame_004'];
+      case 'bladeStorm':
+        return ['frame_011', 'frame_015', 'frame_004'];
+      case 'shockwave':
+        return ['frame_004', 'frame_006', 'frame_011'];
+      case 'shoulderRush':
+        return ['frame_006', 'frame_015', 'frame_004'];
+      default:
+        if (hit.attackType === 'ranged') {
+          return hit.attackerRoleKey === 'mage'
+            ? ['frame_015', 'frame_011', 'frame_006']
+            : ['Weapon_Arrow', 'frame_006'];
+        }
+        return ['frame_006', 'frame_005', 'frame_004'];
     }
-    return ['frame_006', 'frame_005', 'frame_004'];
+  }
+
+  _getHitFeedbackProfile(hit) {
+    switch (hit && hit.effectType) {
+      case 'meteorSlash':
+        return {
+          spriteWidth: 76,
+          spriteHeight: 76,
+          spriteDuration: 260,
+          shake: 13,
+          shakeMs: 175,
+          impact: 1,
+          impactMs: 115,
+          burstRadius: 34,
+          burstShape: 'cross',
+          burstPalette: { core: 'rgba(255,255,255,0.22)', glow: 'rgba(251, 146, 60, 0.65)' },
+          residualShape: 'slash',
+          residualRadius: 28,
+          residualDuration: 120,
+          residualPalette: { core: 'rgba(255,255,255,0.08)', glow: 'rgba(251, 146, 60, 0.45)' },
+        };
+      case 'chargeSlash':
+      case 'meteorOrb':
+      case 'falconBurst':
+        return {
+          spriteWidth: 74,
+          spriteHeight: 74,
+          spriteDuration: 238,
+          shake: 10,
+          shakeMs: 148,
+          impact: 0.88,
+          impactMs: 98,
+          burstRadius: 32,
+          burstShape: 'ring',
+          burstPalette: { core: 'rgba(255,255,255,0.2)', glow: 'rgba(248, 113, 113, 0.62)' },
+          residualShape: hit && hit.effectType === 'meteorOrb' ? 'sigil' : (hit && hit.effectType === 'falconBurst' ? 'streak' : 'slash'),
+          residualRadius: hit && hit.effectType === 'meteorOrb' ? 30 : 26,
+          residualDuration: hit && hit.effectType === 'meteorOrb' ? 260 : 150,
+          residualPalette: hit && hit.effectType === 'meteorOrb'
+            ? { core: 'rgba(255,255,255,0.1)', glow: 'rgba(248, 113, 113, 0.48)' }
+            : { core: 'rgba(255,255,255,0.08)', glow: 'rgba(248, 113, 113, 0.4)' },
+        };
+      case 'bladeStorm':
+      case 'shockwave':
+      case 'shoulderRush':
+        return {
+          spriteWidth: 70,
+          spriteHeight: 70,
+          spriteDuration: 220,
+          shake: 8,
+          shakeMs: 118,
+          impact: 0.72,
+          impactMs: 72,
+          burstRadius: 30,
+          burstShape: 'ring',
+          burstPalette: { core: 'rgba(255,255,255,0.18)', glow: 'rgba(251, 191, 36, 0.5)' },
+          residualShape: 'slash',
+          residualRadius: 24,
+          residualDuration: 110,
+          residualPalette: { core: 'rgba(255,255,255,0.06)', glow: 'rgba(251, 191, 36, 0.34)' },
+        };
+      case 'swordSlash':
+      case 'impact':
+      case 'comboBurst':
+      case 'chiWave':
+        return {
+          spriteWidth: 58,
+          spriteHeight: 58,
+          spriteDuration: 165,
+          shake: 4,
+          shakeMs: 78,
+          impact: 0.38,
+          impactMs: 42,
+          burstRadius: 20,
+          burstShape: 'ring',
+          burstPalette: { core: 'rgba(255,255,255,0.15)', glow: 'rgba(251, 191, 36, 0.38)' },
+          residualShape: 'slash',
+          residualRadius: 18,
+          residualDuration: 90,
+          residualPalette: { core: 'rgba(255,255,255,0.05)', glow: 'rgba(251, 191, 36, 0.26)' },
+        };
+      case 'piercingShot':
+        return {
+          spriteWidth: 56,
+          spriteHeight: 56,
+          spriteDuration: 160,
+          shake: 4,
+          shakeMs: 82,
+          impact: 0.42,
+          impactMs: 48,
+          burstRadius: 18,
+          burstShape: 'line',
+          burstPalette: { core: 'rgba(255,255,255,0.18)', glow: 'rgba(103, 232, 249, 0.62)' },
+          residualShape: 'streak',
+          residualRadius: 26,
+          residualDuration: 180,
+          residualPalette: { core: 'rgba(255,255,255,0.05)', glow: 'rgba(103, 232, 249, 0.42)' },
+        };
+      case 'arrowRain':
+      case 'volley':
+        return {
+          spriteWidth: 60,
+          spriteHeight: 60,
+          spriteDuration: 170,
+          shake: 5,
+          shakeMs: 88,
+          impact: 0.46,
+          impactMs: 54,
+          burstRadius: 22,
+          burstShape: 'feather',
+          burstPalette: { core: 'rgba(255,255,255,0.18)', glow: 'rgba(245, 158, 11, 0.56)' },
+          residualShape: 'streak',
+          residualRadius: 24,
+          residualDuration: 170,
+          residualPalette: { core: 'rgba(255,255,255,0.05)', glow: 'rgba(245, 158, 11, 0.38)' },
+        };
+      case 'arcaneSeal':
+        return {
+          spriteWidth: 66,
+          spriteHeight: 66,
+          spriteDuration: 200,
+          shake: 6,
+          shakeMs: 100,
+          impact: 0.56,
+          impactMs: 62,
+          burstRadius: 28,
+          burstShape: 'square',
+          burstPalette: { core: 'rgba(245, 208, 254, 0.18)', glow: 'rgba(216, 180, 254, 0.7)' },
+          residualShape: 'sigil',
+          residualRadius: 26,
+          residualDuration: 240,
+          residualPalette: { core: 'rgba(245, 208, 254, 0.08)', glow: 'rgba(216, 180, 254, 0.5)' },
+        };
+      case 'meteorOrb':
+      case 'arcaneBeam':
+      case 'nova':
+        return {
+          spriteWidth: 68,
+          spriteHeight: 68,
+          spriteDuration: 210,
+          shake: 7,
+          shakeMs: 108,
+          impact: 0.62,
+          impactMs: 70,
+          burstRadius: 30,
+          burstShape: 'ring',
+          burstPalette: { core: 'rgba(255,255,255,0.2)', glow: 'rgba(96, 165, 250, 0.62)' },
+          residualShape: 'sigil',
+          residualRadius: 28,
+          residualDuration: 220,
+          residualPalette: { core: 'rgba(255,255,255,0.08)', glow: 'rgba(96, 165, 250, 0.44)' },
+        };
+      default:
+        return {
+          spriteWidth: hit && hit.attackType === 'ranged' ? 54 : 62,
+          spriteHeight: hit && hit.attackType === 'ranged' ? 54 : 62,
+          spriteDuration: hit && hit.attackType === 'ranged' ? 180 : 220,
+          shake: hit && hit.parried ? 8 : (hit && hit.knockedDown ? 10 : 5),
+          shakeMs: hit && hit.parried ? 120 : (hit && hit.knockedDown ? 145 : 95),
+          impact: hit && hit.parried ? 1 : (hit && hit.knockedDown ? 0.9 : 0.5),
+          impactMs: hit && hit.parried ? 85 : (hit && hit.knockedDown ? 95 : 55),
+          burstRadius: hit && hit.attackType === 'ranged' ? 20 : 24,
+          burstShape: 'ring',
+          burstPalette: { core: 'rgba(255,255,255,0.16)', glow: 'rgba(255,255,255,0.4)' },
+          residualShape: hit && hit.attackType === 'ranged' ? 'streak' : 'slash',
+          residualRadius: hit && hit.attackType === 'ranged' ? 20 : 18,
+          residualDuration: hit && hit.attackType === 'ranged' ? 150 : 90,
+          residualPalette: { core: 'rgba(255,255,255,0.04)', glow: 'rgba(255,255,255,0.24)' },
+        };
+    }
   }
 
   _spawnHitEffect(hit) {
     if (!hit || !hit.targetId) {
       return;
     }
+    const profile = this._getHitFeedbackProfile(hit);
     this._pushAnchorEffect(hit.targetId, this._getHitEffectSprites(hit), {
-      width: hit.attackType === 'ranged' ? 54 : 62,
-      height: hit.attackType === 'ranged' ? 54 : 62,
-      duration: hit.attackType === 'ranged' ? 180 : 220,
+      width: profile.spriteWidth,
+      height: profile.spriteHeight,
+      duration: profile.spriteDuration,
       offsetY: -14,
     });
-    this._shakeBattle(hit.parried ? 3 : 5, hit.parried ? 70 : 95);
+    this._pushBurstEffect(hit.targetId, {
+      radius: profile.burstRadius,
+      shape: profile.burstShape,
+      palette: profile.burstPalette,
+      duration: Math.max(120, profile.spriteDuration - 20),
+      offsetY: -12,
+    });
+    this._pushResidualEffect(hit.targetId, {
+      radius: profile.residualRadius,
+      shape: profile.residualShape,
+      palette: profile.residualPalette,
+      duration: profile.residualDuration,
+      offsetY: hit.attackType === 'ranged' ? -6 : -10,
+    });
+    this._shakeBattle(profile.shake, profile.shakeMs);
+    this._impactBattle(profile.impact, profile.impactMs);
   }
 
   _spawnDeathEffect(playerId) {
@@ -1159,7 +1428,8 @@ class MiniGameRenderer {
       duration: 360,
       offsetY: -18,
     });
-    this._shakeBattle(8, 140);
+    this._shakeBattle(12, 180);
+    this._impactBattle(1, 110);
   }
 
   _spawnRangedEffectForHit(hit) {
@@ -1175,7 +1445,14 @@ class MiniGameRenderer {
   }
 
   _drawBattleEffects(arena) {
-    (this._battle.effects || []).forEach((effect) => {
+    (this._battle.effects || []).slice().sort((left, right) => {
+      const leftLayer = Number(left && left.layer ? left.layer : 0);
+      const rightLayer = Number(right && right.layer ? right.layer : 0);
+      if (leftLayer !== rightLayer) {
+        return leftLayer - rightLayer;
+      }
+      return Number(left.startedAt || 0) - Number(right.startedAt || 0);
+    }).forEach((effect) => {
       const progress = Math.min(1, Math.max(0, (now() - effect.startedAt) / Math.max(1, effect.until - effect.startedAt)));
       if (effect.type === 'sprite') {
         const anchor = effect.anchorId && this._battle.world ? this._battle.world.getEntity(effect.anchorId) : null;
@@ -1199,28 +1476,31 @@ class MiniGameRenderer {
         });
         return;
       }
+      if (effect.type === 'burst') {
+        const anchor = effect.anchorId && this._battle.world ? this._battle.world.getEntity(effect.anchorId) : null;
+        if (!anchor) {
+          return;
+        }
+        const position = this._mapToArena(anchor.posX, anchor.posY, arena);
+        this._drawBurstEffect(effect, position.x, position.y + (effect.offsetY || 0), progress);
+        return;
+      }
+      if (effect.type === 'residual') {
+        const anchor = effect.anchorId && this._battle.world ? this._battle.world.getEntity(effect.anchorId) : null;
+        if (!anchor) {
+          return;
+        }
+        const position = this._mapToArena(anchor.posX, anchor.posY, arena);
+        this._drawResidualEffect(effect, position.x, position.y + (effect.offsetY || 0), progress);
+        return;
+      }
       if (effect.type !== 'projectile') {
         return;
       }
       const worldX = effect.fromX + (effect.toX - effect.fromX) * progress;
       const worldY = effect.fromY + (effect.toY - effect.fromY) * progress;
       const position = this._mapToArena(worldX, worldY, arena);
-      const spriteNames = effect.spriteNames || [];
-      const frameIndex = Math.min(
-        spriteNames.length - 1,
-        Math.max(0, Math.floor(progress * Math.max(1, spriteNames.length)))
-      );
-      const spriteName = spriteNames[frameIndex] || spriteNames[0];
-      if (!spriteName || !this._spineRole || (this._spineRole.hasRegion && !this._spineRole.hasRegion(spriteName))) {
-        return;
-      }
-      this._spineRole.drawRegion(spriteName, position.x, position.y - 18, {
-        width: effect.width,
-        height: effect.height,
-        rotation: effect.rotation || 0,
-        alpha: Math.max(0.2, 1 - progress * 0.65),
-        flipX: Boolean(effect.flipX),
-      });
+      this._drawProjectileEffect(effect, position.x, position.y - 18 - (effect.drawOffsetY || 0), progress);
     });
   }
 
@@ -1262,22 +1542,308 @@ class MiniGameRenderer {
     if (Math.abs(dx) > range.rangeX || Math.abs(dy) > range.rangeY) {
       return;
     }
-    const rotation = Math.atan2(-dy, dx);
+    const weaponKey = entity.weaponKey || (entity.weaponConfig && entity.weaponConfig.key) || entity.currentAttack.weaponKey || '';
+    const isArrow = spriteNames[0] === 'Weapon_Arrow' || weaponKey === 'bow';
+    const isMeteor = weaponKey === 'wand';
+    const fromX = isMeteor ? target.posX : entity.posX;
+    const fromY = isMeteor
+      ? target.posY + Math.round(Math.max(180, range.rangeY * 3.5) * FP_SCALE)
+      : entity.posY;
+    const rotation = isMeteor ? (Math.PI / 2) : Math.atan2(-dy, dx);
     const baseSize = entity.currentAttack.projectileScale > 0 ? entity.currentAttack.projectileScale : 0.16;
-    const isArrow = spriteNames[0] === 'Weapon_Arrow';
+    const renderProfile = this._getProjectileRenderProfile(entity.currentAttack.effectType || '', isArrow ? 'arrow' : (isMeteor ? 'fireball' : 'orb'));
     this._pushCombatEffect({
       type: 'projectile',
-      fromX: entity.posX,
-      fromY: entity.posY,
+      fromX,
+      fromY,
       toX: target.posX,
       toY: target.posY,
       spriteNames,
-      width: isArrow ? 52 : Math.round(232 * baseSize),
-      height: isArrow ? 18 : Math.round(232 * baseSize),
+      width: isArrow ? 60 : Math.max(56, Math.round(232 * baseSize)),
+      height: isArrow ? 20 : Math.max(56, Math.round(232 * baseSize)),
+      weaponKey,
+      projectileKind: isArrow ? 'arrow' : (isMeteor ? 'fireball' : 'orb'),
+      effectType: entity.currentAttack.effectType || '',
+      actionKind: entity.currentActionKind || '',
+      layer: renderProfile.layer,
+      drawOffsetY: renderProfile.drawOffsetY,
       rotation,
       flipX: false,
       until: now() + (entity.currentAttack.projectileDuration || 240),
     });
+  }
+
+  _getProjectileRenderProfile(effectType, projectileKind) {
+    if (projectileKind === 'fireball') {
+      if (effectType === 'meteorOrb') {
+        return { layer: 5, drawOffsetY: 38 };
+      }
+      if (effectType === 'arcaneSeal') {
+        return { layer: 5, drawOffsetY: 34 };
+      }
+      return { layer: 4, drawOffsetY: 30 };
+    }
+    if (projectileKind === 'arrow') {
+      if (effectType === 'piercingShot') {
+        return { layer: 5, drawOffsetY: 24 };
+      }
+      if (effectType === 'arrowRain' || effectType === 'falconBurst') {
+        return { layer: 5, drawOffsetY: 22 };
+      }
+      return { layer: 4, drawOffsetY: 18 };
+    }
+    return { layer: 3, drawOffsetY: 16 };
+  }
+
+  _drawProjectileEffect(effect, x, y, progress) {
+    const ctx = this.ctx;
+    if (!ctx || !effect) {
+      return;
+    }
+    const alpha = Math.max(0.22, 1 - progress * 0.65);
+    switch (effect.projectileKind) {
+      case 'arrow':
+        this._drawArrowProjectile(effect, x, y, alpha);
+        return;
+      case 'fireball':
+        this._drawFireballProjectile(effect, x, y, alpha);
+        return;
+      default:
+        this._drawOrbProjectile(effect, x, y, alpha);
+    }
+  }
+
+  _drawBurstEffect(effect, x, y, progress) {
+    const ctx = this.ctx;
+    const radius = Math.max(10, (effect.radius || 24) * (0.45 + progress * 0.8));
+    const palette = effect.palette || { core: 'rgba(255,255,255,0.16)', glow: 'rgba(255,255,255,0.42)' };
+    const alpha = Math.max(0, 1 - progress);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
+    ctx.strokeStyle = palette.glow;
+    ctx.fillStyle = palette.core;
+    ctx.lineWidth = 2;
+    switch (effect.shape) {
+      case 'cross':
+        ctx.beginPath();
+        ctx.moveTo(-radius, 0);
+        ctx.lineTo(radius, 0);
+        ctx.moveTo(0, -radius);
+        ctx.lineTo(0, radius);
+        ctx.stroke();
+        break;
+      case 'line':
+        ctx.beginPath();
+        ctx.moveTo(-radius, 0);
+        ctx.lineTo(radius, 0);
+        ctx.stroke();
+        break;
+      case 'feather':
+        ctx.beginPath();
+        ctx.moveTo(-radius * 0.75, -radius * 0.35);
+        ctx.lineTo(0, 0);
+        ctx.lineTo(-radius * 0.75, radius * 0.35);
+        ctx.moveTo(radius * 0.75, -radius * 0.35);
+        ctx.lineTo(0, 0);
+        ctx.lineTo(radius * 0.75, radius * 0.35);
+        ctx.stroke();
+        break;
+      case 'square':
+        ctx.strokeRect(-radius * 0.75, -radius * 0.75, radius * 1.5, radius * 1.5);
+        break;
+      default:
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawResidualEffect(effect, x, y, progress) {
+    const ctx = this.ctx;
+    const radius = Math.max(10, (effect.radius || 22) * (0.85 + progress * 0.3));
+    const palette = effect.palette || { core: 'rgba(255,255,255,0.04)', glow: 'rgba(255,255,255,0.22)' };
+    const alpha = Math.max(0, 0.75 - progress * 0.75);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
+    ctx.strokeStyle = palette.glow;
+    ctx.fillStyle = palette.core;
+    ctx.lineWidth = 2;
+    switch (effect.shape) {
+      case 'slash':
+        ctx.beginPath();
+        ctx.moveTo(-radius * 0.8, radius * 0.24);
+        ctx.lineTo(radius * 0.8, -radius * 0.24);
+        ctx.stroke();
+        break;
+      case 'streak':
+        ctx.beginPath();
+        ctx.moveTo(-radius, 0);
+        ctx.lineTo(radius, 0);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(-radius * 0.25, 0, radius * 0.16, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      case 'sigil':
+        ctx.strokeRect(-radius * 0.7, -radius * 0.7, radius * 1.4, radius * 1.4);
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.68, 0, Math.PI * 2);
+        ctx.stroke();
+        break;
+      default:
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.75, 0, Math.PI * 2);
+        ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawArrowProjectile(effect, x, y, alpha) {
+    const ctx = this.ctx;
+    const palette = this._getProjectilePalette(effect.effectType);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
+    ctx.rotate((effect.rotation || 0) + Math.PI);
+    ctx.strokeStyle = palette.glow;
+    ctx.lineWidth = effect.effectType === 'piercingShot' ? 3 : 2;
+    ctx.beginPath();
+    ctx.moveTo(effect.width * 0.82, 0);
+    ctx.lineTo(effect.width * 0.38, 0);
+    ctx.stroke();
+    if (effect.effectType === 'arrowRain') {
+      ctx.beginPath();
+      ctx.moveTo(effect.width * 0.74, -4);
+      ctx.lineTo(effect.width * 0.46, -1);
+      ctx.moveTo(effect.width * 0.74, 4);
+      ctx.lineTo(effect.width * 0.46, 1);
+      ctx.stroke();
+    }
+    ctx.fillStyle = palette.shaft;
+    ctx.fillRect(-effect.width * 0.2, -2, effect.width * 0.68, 4);
+    ctx.beginPath();
+    ctx.moveTo(-effect.width * 0.5, 0);
+    ctx.lineTo(-effect.width * 0.24, -6);
+    ctx.lineTo(-effect.width * 0.24, 6);
+    ctx.closePath();
+    ctx.fillStyle = palette.core;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(effect.width * 0.36, 0);
+    ctx.lineTo(effect.width * 0.18, -5);
+    ctx.lineTo(effect.width * 0.12, 0);
+    ctx.lineTo(effect.width * 0.18, 5);
+    ctx.closePath();
+    ctx.fillStyle = palette.glow;
+    ctx.fill();
+    if (effect.effectType === 'piercingShot' || effect.effectType === 'arrowRain') {
+      ctx.strokeStyle = palette.glow;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(effect.width * 0.46, 0);
+      ctx.lineTo(effect.width * 0.72, 0);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawFireballProjectile(effect, x, y, alpha) {
+    const ctx = this.ctx;
+    const palette = this._getProjectilePalette(effect.effectType);
+    const radius = Math.max(12, Math.round(effect.width * 0.18));
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
+    ctx.strokeStyle = palette.glow;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, radius * 1.45);
+    ctx.lineTo(0, radius * 2.5);
+    if (effect.effectType === 'meteorOrb') {
+      ctx.moveTo(-radius * 0.55, radius * 1.15);
+      ctx.lineTo(-radius * 0.15, radius * 2.05);
+      ctx.moveTo(radius * 0.55, radius * 1.15);
+      ctx.lineTo(radius * 0.15, radius * 2.05);
+    }
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-radius * 0.8, -radius * 1.8);
+    ctx.lineTo(radius * 0.8, -radius * 1.8);
+    ctx.lineTo(0, -radius * 0.55);
+    ctx.closePath();
+    ctx.fillStyle = palette.glow;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fillStyle = palette.shaft;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.58, 0, Math.PI * 2);
+    ctx.fillStyle = palette.core;
+    ctx.fill();
+    if (effect.effectType === 'arcaneSeal') {
+      ctx.strokeStyle = palette.glow;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-radius * 1.05, -radius * 1.05, radius * 2.1, radius * 2.1);
+    } else if (effect.effectType === 'meteorOrb') {
+      ctx.strokeStyle = palette.glow;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 1.28, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawOrbProjectile(effect, x, y, alpha) {
+    const ctx = this.ctx;
+    const palette = this._getProjectilePalette(effect.effectType);
+    const radius = Math.max(8, Math.round(effect.width * 0.14));
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.arc(x, y, radius * 2.1, 0, Math.PI * 2);
+    ctx.fillStyle = palette.glow;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = palette.core;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, radius * 1.5, 0, Math.PI * 2);
+    ctx.strokeStyle = palette.glow;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  _getProjectilePalette(effectType) {
+    switch (effectType) {
+      case 'volley':
+        return { shaft: '#65a30d', core: '#f8fafc', glow: '#bef264' };
+      case 'piercingShot':
+        return { shaft: '#0f766e', core: '#e0f2fe', glow: '#67e8f9' };
+      case 'arrowRain':
+        return { shaft: '#92400e', core: '#fef3c7', glow: '#f59e0b' };
+      case 'bolt':
+        return { shaft: '#ea580c', core: '#fde68a', glow: 'rgba(251, 146, 60, 0.55)' };
+      case 'nova':
+        return { shaft: '#7c3aed', core: '#e0e7ff', glow: 'rgba(147, 197, 253, 0.65)' };
+      case 'arcaneBeam':
+        return { shaft: '#2563eb', core: '#eff6ff', glow: 'rgba(96, 165, 250, 0.65)' };
+      case 'arcaneSeal':
+        return { shaft: '#9333ea', core: '#f5d0fe', glow: 'rgba(216, 180, 254, 0.75)' };
+      case 'meteorOrb':
+        return { shaft: '#dc2626', core: '#fde047', glow: 'rgba(248, 113, 113, 0.7)' };
+      default:
+        return { shaft: '#f97316', core: '#fde047', glow: 'rgba(251, 146, 60, 0.6)' };
+    }
   }
 
   _getAttackRangeExtents(entity, attack) {
@@ -1353,6 +1919,15 @@ class MiniGameRenderer {
       x: Math.round((Math.random() * 2 - 1) * strength),
       y: Math.round((Math.random() * 2 - 1) * strength * 0.6),
     };
+  }
+
+  _getImpactPulse() {
+    if (!this._battle.impactUntil || this._battle.impactUntil <= now()) {
+      return 0;
+    }
+    const remaining = Math.max(0, this._battle.impactUntil - now());
+    const duration = Math.max(1, (this._battle.impactStrength || 0) * 100);
+    return Math.max(0, Math.min(1, remaining / duration)) * (this._battle.impactStrength || 0);
   }
 
   _clampArenaPosition(position, arena, padding) {
@@ -1448,6 +2023,13 @@ class MiniGameRenderer {
       w: 150,
       h: 54,
     };
+    this._drawButton('退房', panel.x - 74, panel.y + 11, 64, 32, async () => {
+      const currentRoom = this.runtime.snapshot().currentRoom;
+      if (currentRoom && currentRoom.id) {
+        await this.runtime.leaveRoom(currentRoom.id);
+      }
+      this._teardownBattle();
+    }, 10, '#475569');
     this._drawCard(panel.x, panel.y, panel.w, panel.h, 'rgba(15, 27, 49, 0.9)', 10);
     const mapX = panel.x + 8;
     const mapY = panel.y + 8;

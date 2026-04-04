@@ -83,17 +83,17 @@ class GameWorld {
       entity.applyInput(input, this._logicFrame);
     });
 
-    (frameData.inputs || []).forEach((input) => {
-      const entity = this._entities.get(input.player_id);
-      if (entity && entity.isAlive) {
-        entity.updateMovement(input);
-      }
-    });
-
     const aliveEntities = this.getAllEntities().filter((entity) => entity.isAlive);
     aliveEntities.forEach((entity) => {
       if (typeof entity.refreshTargeting === 'function') {
         entity.refreshTargeting(aliveEntities);
+      }
+    });
+
+    (frameData.inputs || []).forEach((input) => {
+      const entity = this._entities.get(input.player_id);
+      if (entity && entity.isAlive) {
+        entity.updateMovement(input);
       }
     });
 

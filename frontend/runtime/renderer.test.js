@@ -313,7 +313,7 @@ test('ranged projectile effects only spawn when target is inside attack distance
         posY: fpFromInt(120),
       }, {
         playerId: 3,
-        posX: fpFromInt(420),
+        posX: fpFromInt(860),
         posY: fpFromInt(120),
       }];
     },
@@ -328,4 +328,76 @@ test('ranged projectile effects only spawn when target is inside attack distance
 
   assert.equal(renderer._battle.effects.length, 1);
   assert.equal(renderer._battle.effects[0].toX, nearTarget.posX);
+});
+
+test('projectile effects carry skill-specific metadata and fireballs drop from above', () => {
+  const { renderer } = createRenderer();
+  renderer._battle.world = {
+    getEntity(playerId) {
+      return this.getAllEntities().find((entity) => entity.playerId === playerId) || null;
+    },
+    getAllEntities() {
+      return [{
+        playerId: 1,
+        posX: fpFromInt(100),
+        posY: fpFromInt(120),
+        currentTargetId: 2,
+        weaponKey: 'wand',
+        currentActionKind: 'skill3',
+        currentAttack: {
+          weaponKey: 'wand',
+          effectType: 'arcaneSeal',
+          attackType: 'ranged',
+          hitbox: { offsetX: fpFromInt(108), halfWidth: fpFromInt(24), halfHeight: fpFromInt(16) },
+          projectileSprites: ['frame_001'],
+          projectileScale: 0.18,
+          projectileDuration: 260,
+        },
+      }, {
+        playerId: 2,
+        posX: fpFromInt(190),
+        posY: fpFromInt(150),
+      }];
+    },
+  };
+
+  const attacker = renderer._battle.world.getEntity(1);
+  const target = renderer._battle.world.getEntity(2);
+  renderer._spawnProjectileForEntity(attacker, target);
+
+  assert.equal(renderer._battle.effects.length, 1);
+  assert.equal(renderer._battle.effects[0].effectType, 'arcaneSeal');
+  assert.equal(renderer._battle.effects[0].projectileKind, 'fireball');
+  assert.equal(renderer._battle.effects[0].layer, 5);
+  assert.ok(renderer._battle.effects[0].drawOffsetY >= 30);
+  assert.ok(renderer._battle.effects[0].fromY > renderer._battle.effects[0].toY);
+});
+
+test('hit feedback adds residual visuals for weapon identity', () => {
+  const { renderer } = createRenderer();
+  renderer._battle.world = {
+    getEntity(playerId) {
+      return this.getAllEntities().find((entity) => entity.playerId === playerId) || null;
+    },
+    getAllEntities() {
+      return [{
+        playerId: 2,
+        posX: fpFromInt(190),
+        posY: fpFromInt(150),
+        hp: 100,
+        isAlive: true,
+      }];
+    },
+  };
+
+  renderer._spawnHitEffect({
+    targetId: 2,
+    attackType: 'ranged',
+    effectType: 'arcaneSeal',
+    parried: false,
+    knockedDown: false,
+  });
+
+  assert.ok(renderer._battle.effects.some((effect) => effect.type === 'residual'));
+  assert.ok(renderer._battle.effects.some((effect) => effect.type === 'burst'));
 });

@@ -4,6 +4,18 @@ const { CollisionSystem } = require('./collision-system');
 const { PlayerState } = require('./player-entity');
 
 class CombatSystem {
+  static _isTargetInsideRangedLane(attacker, target, attack) {
+    const aimX = Number(attacker.attackAimX || (attacker.facingRight ? 1000 : -1000));
+    const aimY = Number(attacker.attackAimY || 0);
+    const dx = Number(target.posX - attacker.posX);
+    const dy = Number(target.posY - attacker.posY);
+    const maxForward = Number(attack.rangeX || (attack.hitbox.offsetX + attack.hitbox.halfWidth));
+    const maxLateral = Number(attack.rangeY || Math.max(attack.hitbox.halfHeight * 6, attack.hitbox.offsetX / 2));
+    const forward = ((dx * aimX) + (dy * aimY)) / 1000;
+    const lateral = Math.abs((dx * aimY) - (dy * aimX)) / 1000;
+    return forward >= 0 && forward <= maxForward && lateral <= maxLateral;
+  }
+
   static resolveAttacks(entities, currentFrame) {
     const results = [];
     const alreadyHit = new Set();
@@ -16,28 +28,19 @@ class CombatSystem {
       const hitbox = CollisionSystem.getHitbox(attacker, attacker.currentAttack);
       const attack = attacker.currentAttack;
       const attackKind = attacker.currentActionKind || (attack && attack.actionKey) || 'weapon';
-      const preferredTargetId = attack.attackType === 'ranged' ? Number(attacker.currentTargetId || 0) : 0;
 
       entities.forEach((target) => {
         if (target.playerId === attacker.playerId || !target.isAlive) {
           return;
         }
 
-        if (preferredTargetId && target.playerId !== preferredTargetId) {
-          return;
-        }
-
-        const hitKey = `${attacker.playerId}-${target.playerId}`;
-        if (alreadyHit.has(hitKey)) {
+        const hitKey = `${attacker.playerId}-${attacker.currentAttackId || 0}-${target.playerId}`;
+        if (alreadyHit.has(hitKey) || (typeof attacker.hasHitTarget === 'function' && attacker.hasHitTarget(target.playerId))) {
           return;
         }
 
         if (attack.attackType === 'ranged') {
-          const dx = Math.abs(target.posX - attacker.posX);
-          const dy = Math.abs(target.posY - attacker.posY);
-          const maxDx = attack.rangeX || (attack.hitbox.offsetX + attack.hitbox.halfWidth);
-          const maxDy = attack.rangeY || Math.max(attack.hitbox.halfHeight * 6, attack.hitbox.offsetX / 2);
-          if (dx > maxDx || dy > maxDy) {
+          if (!CombatSystem._isTargetInsideRangedLane(attacker, target, attack)) {
             return;
           }
         } else {
@@ -47,13 +50,17 @@ class CombatSystem {
           }
         }
         const blocked = target.state === PlayerState.Blocking;
-        const actualDamage = target.takeDamage(attack.damage, currentFrame);
+        const actualDamage = target.takeDamage(attack, currentFrame);
         if (actualDamage === -1) {
           const counterDamage = attacker.receiveDirectDamage(target.roleConfig.parryCounterDamage, currentFrame);
           attacker.state = PlayerState.Stunned;
           attacker.stateFrames = 0;
-          attacker.currentAttack = null;
-          attacker.currentActionKind = '';
+          if (typeof attacker._resetAttackState === 'function') {
+            attacker._resetAttackState();
+          } else {
+            attacker.currentAttack = null;
+            attacker.currentActionKind = '';
+          }
           target.damageDealt += counterDamage;
           if (attacker.hp <= 0) {
             target.kills += 1;
@@ -75,6 +82,9 @@ class CombatSystem {
             countered: counterDamage > 0,
           });
         } else {
+          if (attack.knocksDown && typeof target.applyKnockdown === 'function' && target.hp > 0) {
+            target.applyKnockdown(currentFrame);
+          }
           attacker.damageDealt += actualDamage;
           if (target.hp <= 0) {
             attacker.kills += 1;
@@ -89,6 +99,7 @@ class CombatSystem {
             attackKind,
             attackType: attack.attackType,
             effectType: attack.effectType,
+            knockedDown: Boolean(attack.knocksDown && target.hp > 0),
             attackerRoleKey: attacker.roleKey,
             defenderRoleKey: target.roleKey,
             counterDamage: 0,
@@ -98,6 +109,9 @@ class CombatSystem {
         }
 
         alreadyHit.add(hitKey);
+        if (typeof attacker.markHitTarget === 'function') {
+          attacker.markHitTarget(target.playerId);
+        }
       });
     });
 

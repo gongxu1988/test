@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const config = require('../config');
-const { resolveAnimationCatalog, computeAirborneOffset, getEntityAnimationSpec } = require('./spine-role');
+const { SpineRoleRenderer, resolveAnimationCatalog, computeAirborneOffset, getEntityAnimationSpec } = require('./spine-role');
 
 test('resolveAnimationCatalog prefers concrete run jump and weapon clips when present', () => {
   const resolved = resolveAnimationCatalog(
@@ -127,4 +127,50 @@ test('animation clip stays fixed across attack phases for a weapon action', () =
   assert.equal(startupSpec.name, 'weaponskill07_1');
   assert.equal(activeSpec.name, 'weaponskill07_1');
   assert.equal(recoverySpec.name, 'weaponskill07_1');
+});
+
+test('drawRegion resolves drawable assets from skin attachments when atlas lookup misses', () => {
+  const calls = [];
+  const renderer = new SpineRoleRenderer({
+    save() {},
+    restore() {},
+    translate() {},
+    rotate() {},
+    scale() {},
+    drawImage() {
+      calls.push(Array.from(arguments));
+    },
+    globalAlpha: 1,
+  });
+
+  renderer._isReady = true;
+  renderer._image = {};
+  renderer._atlas = {
+    findRegion(name) {
+      return name === 'atlas_only'
+        ? { x: 0, y: 0, width: 8, height: 8, originalWidth: 8, originalHeight: 8 }
+        : null;
+    },
+  };
+  renderer._skeletonData = {
+    skins: [{
+      getAttachments() {
+        return [{
+          name: 'Weapon_Arrow',
+          attachment: {
+            name: 'Weapon_Arrow',
+            path: 'bow/arrow',
+            region: { x: 12, y: 18, width: 40, height: 14, originalWidth: 48, originalHeight: 16 },
+          },
+        }];
+      },
+    }],
+  };
+  renderer._drawableRegionCache = new Map();
+
+  assert.equal(renderer.hasRegion('Weapon_Arrow'), true);
+  assert.equal(renderer.hasRegion('bow/arrow'), true);
+  assert.equal(renderer.drawRegion('Weapon_Arrow', 10, 20, {}), true);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].slice(1, 5), [12, 18, 40, 14]);
 });

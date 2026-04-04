@@ -37,7 +37,17 @@ test('horizontal movement uses doubled base speed', () => {
   player.applyInput({ move_x: fpFromInt(1), move_y: 0, actions: [] }, 0);
   player.updateMovement({ move_x: fpFromInt(1), move_y: 0, actions: [] });
 
-  assert.equal(player.posX, fpFromInt(110));
+  assert.equal(player.posX, fpFromInt(120));
+  assert.equal(GameConfig.JUMP_SPEED, GameConfig.MOVE_SPEED * 3);
+});
+
+test('light attacks keep shorter recovery windows for smoother chaining', () => {
+  assert.equal(GameConfig.WEAPON_CONFIGS.sword.weaponAttack.recoveryFrames, 3);
+  assert.equal(GameConfig.WEAPON_CONFIGS.wand.weaponAttack.recoveryFrames, 3);
+  assert.equal(GameConfig.WEAPON_CONFIGS.bow.weaponAttack.recoveryFrames, 3);
+  assert.equal(GameConfig.WEAPON_CONFIGS.fist.weaponAttack.recoveryFrames, 2);
+  assert.equal(GameConfig.WEAPON_CONFIGS.bow.skills[1].recoveryFrames, 4);
+  assert.equal(GameConfig.WEAPON_CONFIGS.wand.skills[1].recoveryFrames, 3);
 });
 
 test('weapon and attack inputs share the same action pipeline while skill uses weapon config', () => {
@@ -83,16 +93,23 @@ test('switch weapon rotates loadout and exposes three manual skills', () => {
   assert.equal(player.currentAttack.effectType, 'arcaneSeal');
 });
 
-test('ranged attacks lock onto the nearest target automatically', () => {
+test('attacks keep current direction and do not auto-lock targets', () => {
   const mage = new PlayerEntity(1, fpFromInt(100), fpFromInt(100), GameConfig.PLAYER_HP, 'mage');
-  const nearTarget = new PlayerEntity(2, fpFromInt(180), fpFromInt(110), GameConfig.PLAYER_HP, 'warrior');
-  const farTarget = new PlayerEntity(3, fpFromInt(420), fpFromInt(160), GameConfig.PLAYER_HP, 'warrior');
+  mage.applyInput({ move_x: fpFromInt(1), move_y: fpFromInt(-1), actions: ['weapon'] }, 0);
 
-  mage.applyInput({ move_x: 0, move_y: 0, actions: ['weapon'] }, 0);
-  mage.refreshTargeting([mage, nearTarget, farTarget]);
-
-  assert.equal(mage.currentTargetId, 2);
+  assert.equal(mage.currentTargetId, 0);
   assert.equal(mage.facingRight, true);
+  assert.ok(mage.attackAimX > 0);
+  assert.ok(mage.attackAimY < 0);
+});
+
+test('weapon input starts immediately instead of auto-chasing targets', () => {
+  const attacker = new PlayerEntity(1, fpFromInt(100), fpFromInt(100), GameConfig.PLAYER_HP, 'warrior');
+
+  attacker.applyInput({ move_x: 0, move_y: 0, actions: ['weapon'] }, 0);
+
+  assert.equal(attacker.state, PlayerState.AttackStartup);
+  assert.equal(attacker.currentActionKind, 'weapon');
 });
 
 test('sword and bow use distinct weapon animation clips', () => {
@@ -139,6 +156,6 @@ test('joystick jump travels roughly two body lengths in the chosen direction', (
     player.updateState();
   }
 
-  assert.ok(player.posX - startX >= fpFromInt(33));
-  assert.ok(player.posY - startY >= fpFromInt(33));
+  assert.ok(player.posX - startX >= fpFromInt(160));
+  assert.ok(player.posY - startY >= fpFromInt(160));
 });
