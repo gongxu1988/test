@@ -42,6 +42,7 @@ class MiniGameRuntime {
     this._socket = null;
     this._bootPromise = null;
     this._lifecycleBound = false;
+    this._listeners = new Map();
   }
 
   bootstrap() {
@@ -384,6 +385,24 @@ class MiniGameRuntime {
     this.state.socketStatus = 'closed';
   }
 
+  onEvent(eventType, handler) {
+    if (!this._listeners.has(eventType)) {
+      this._listeners.set(eventType, []);
+    }
+    this._listeners.get(eventType).push(handler);
+  }
+
+  offEvent(eventType, handler) {
+    const handlers = this._listeners.get(eventType);
+    if (!handlers) {
+      return;
+    }
+    const index = handlers.indexOf(handler);
+    if (index >= 0) {
+      handlers.splice(index, 1);
+    }
+  }
+
   async subscribeRoom(roomId) {
     if (!roomId) {
       throw new Error('缺少 roomId，无法订阅房间');
@@ -465,18 +484,36 @@ class MiniGameRuntime {
   logout() {
     this.disconnectSocket();
     this._clearSession();
+    this.resetGameState();
+    this.state.currentRoom = null;
+    this._bootPromise = null;
     this._log('info', '已清除本地会话');
+  }
+
+  resetGameState() {
+    this.state.game = {
+      state: 'idle',
+      countdown: 0,
+      startData: null,
+      lastFrame: null,
+      result: null,
+    };
   }
 
   _handleSocketMessage(payload) {
     const type = payload && payload.type;
     const data = payload && payload.data;
 
+    this._emitEvent(type, payload);
+
     switch (type) {
       case 'room_subscribed':
         if (data && data.room_id) {
           this._refreshCurrentRoom(data.room_id);
         }
+        break;
+      case 'room_subscribe_failed':
+        this._recordError('房间订阅失败');
         break;
       case 'player_joined':
       case 'player_left':
@@ -485,6 +522,10 @@ class MiniGameRuntime {
         if (this.state.currentRoom && this.state.currentRoom.id) {
           this._refreshCurrentRoom(this.state.currentRoom.id);
         }
+        if (type === 'room_closed') {
+          this.state.currentRoom = null;
+          this.resetGameState();
+        }
         this.refreshRooms().catch((error) => {
           this._recordError(error.message || String(error));
         });
@@ -492,6 +533,9 @@ class MiniGameRuntime {
       case 'game_start':
         this.state.game.state = 'started';
         this.state.game.startData = data || null;
+        if (this.state.currentRoom) {
+          this.state.currentRoom.status = 'playing';
+        }
         break;
       case 'game_countdown':
         this.state.game.state = 'countdown';
@@ -508,6 +552,7 @@ class MiniGameRuntime {
         break;
       case 'room_unsubscribed':
         this.state.currentRoom = null;
+        this.resetGameState();
         break;
       default:
         break;
@@ -522,6 +567,21 @@ class MiniGameRuntime {
       .catch((error) => {
         this._recordError(error.message || String(error));
       });
+  }
+
+  _emitEvent(eventType, payload) {
+    const handlers = this._listeners.get(eventType);
+    if (!handlers || handlers.length === 0) {
+      return;
+    }
+
+    handlers.slice().forEach((handler) => {
+      try {
+        handler(payload);
+      } catch (error) {
+        this._recordError(error.message || String(error));
+      }
+    });
   }
 
   snapshot() {

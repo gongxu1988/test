@@ -1,0 +1,213 @@
+'use strict';
+
+const { fpMul, fpDiv, fpClamp, fpDistance } = require('./fixed-point');
+const { GameConfig } = require('./game-config');
+
+const PlayerState = {
+  Idle: 'idle',
+  Moving: 'moving',
+  AttackStartup: 'attack_startup',
+  AttackActive: 'attack_active',
+  AttackRecovery: 'attack_recovery',
+  Dodging: 'dodging',
+  Blocking: 'blocking',
+  Stunned: 'stunned',
+  Dead: 'dead',
+};
+
+class PlayerEntity {
+  constructor(playerId, spawnX, spawnY, hp) {
+    this.playerId = playerId;
+    this.posX = spawnX;
+    this.posY = spawnY;
+    this.facingRight = true;
+    this.hp = hp;
+    this.state = PlayerState.Idle;
+    this.stateFrames = 0;
+    this.isInvincible = false;
+    this.currentAttack = null;
+    this.blockStartFrame = -1;
+    this.damageDealt = 0;
+    this.damageTaken = 0;
+    this.kills = 0;
+    this.deathFrame = -1;
+  }
+
+  get isAlive() {
+    return this.state !== PlayerState.Dead;
+  }
+
+  applyInput(input, currentFrame) {
+    if (this.state === PlayerState.Dead) {
+      return;
+    }
+
+    (input.actions || []).forEach((action) => {
+      switch (action) {
+        case 'attack':
+          this._tryAttack();
+          break;
+        case 'dodge':
+          this._tryDodge();
+          break;
+        case 'block':
+          this._tryBlock(currentFrame);
+          break;
+        default:
+          break;
+      }
+    });
+
+    if (this._canMove() && (input.move_x !== 0 || input.move_y !== 0)) {
+      this.state = PlayerState.Moving;
+      this.stateFrames = 0;
+      if (input.move_x > 0) {
+        this.facingRight = true;
+      } else if (input.move_x < 0) {
+        this.facingRight = false;
+      }
+    } else if (this._canMove() && this.state === PlayerState.Moving) {
+      this.state = PlayerState.Idle;
+      this.stateFrames = 0;
+    }
+  }
+
+  updateMovement(input) {
+    if (this.state === PlayerState.Dead) {
+      return;
+    }
+
+    if (this.state === PlayerState.Moving && (input.move_x !== 0 || input.move_y !== 0)) {
+      const len = fpDistance(input.move_x, input.move_y);
+      if (len > 0) {
+        const dx = fpMul(fpDiv(input.move_x, len), GameConfig.MOVE_SPEED);
+        const dy = fpMul(fpDiv(input.move_y, len), GameConfig.MOVE_SPEED);
+        this.posX += dx;
+        this.posY += dy;
+      }
+    } else if (this.state === PlayerState.Dodging) {
+      this.posX += this.facingRight ? GameConfig.DODGE_SPEED : -GameConfig.DODGE_SPEED;
+    }
+
+    this.posX = fpClamp(this.posX, GameConfig.PLAYER_HURTBOX.halfWidth, GameConfig.MAP_WIDTH - GameConfig.PLAYER_HURTBOX.halfWidth);
+    this.posY = fpClamp(this.posY, GameConfig.PLAYER_HURTBOX.halfHeight, GameConfig.MAP_HEIGHT - GameConfig.PLAYER_HURTBOX.halfHeight);
+  }
+
+  updateState() {
+    this.stateFrames += 1;
+
+    switch (this.state) {
+      case PlayerState.AttackStartup:
+        if (this.stateFrames >= this.currentAttack.startupFrames) {
+          this.state = PlayerState.AttackActive;
+          this.stateFrames = 0;
+        }
+        break;
+      case PlayerState.AttackActive:
+        if (this.stateFrames >= this.currentAttack.activeFrames) {
+          this.state = PlayerState.AttackRecovery;
+          this.stateFrames = 0;
+        }
+        break;
+      case PlayerState.AttackRecovery:
+        if (this.stateFrames >= this.currentAttack.recoveryFrames) {
+          this.state = PlayerState.Idle;
+          this.stateFrames = 0;
+          this.currentAttack = null;
+        }
+        break;
+      case PlayerState.Dodging:
+        this.isInvincible = this.stateFrames <= GameConfig.IFRAME_DURATION;
+        if (this.stateFrames >= GameConfig.DODGE_DURATION) {
+          this.state = PlayerState.Idle;
+          this.stateFrames = 0;
+          this.isInvincible = false;
+        }
+        break;
+      case PlayerState.Stunned:
+        if (this.stateFrames >= GameConfig.PARRY_STUN_FRAMES) {
+          this.state = PlayerState.Idle;
+          this.stateFrames = 0;
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
+  takeDamage(damage, currentFrame) {
+    if (this.state === PlayerState.Dead || this.isInvincible) {
+      return 0;
+    }
+
+    let actualDamage = damage;
+    let wasParried = false;
+
+    if (this.state === PlayerState.Blocking) {
+      if (currentFrame - this.blockStartFrame < GameConfig.PARRY_WINDOW_FRAMES) {
+        wasParried = true;
+        actualDamage = 0;
+      } else {
+        actualDamage = Math.floor(damage * (1 - GameConfig.BLOCK_DAMAGE_REDUCTION));
+      }
+    }
+
+    this.hp -= actualDamage;
+    this.damageTaken += actualDamage;
+
+    if (this.hp <= 0) {
+      this.hp = 0;
+      this.state = PlayerState.Dead;
+      this.deathFrame = currentFrame;
+    }
+
+    return wasParried ? -1 : actualDamage;
+  }
+
+  stopBlocking() {
+    if (this.state === PlayerState.Blocking) {
+      this.state = PlayerState.Idle;
+      this.stateFrames = 0;
+    }
+  }
+
+  _canMove() {
+    return this.state === PlayerState.Idle || this.state === PlayerState.Moving;
+  }
+
+  _canAct() {
+    return this.state === PlayerState.Idle || this.state === PlayerState.Moving;
+  }
+
+  _tryAttack() {
+    if (!this._canAct()) {
+      return;
+    }
+    this.state = PlayerState.AttackStartup;
+    this.stateFrames = 0;
+    this.currentAttack = GameConfig.ATTACK_SLASH;
+  }
+
+  _tryDodge() {
+    if (!this._canAct()) {
+      return;
+    }
+    this.state = PlayerState.Dodging;
+    this.stateFrames = 0;
+    this.isInvincible = true;
+  }
+
+  _tryBlock(currentFrame) {
+    if (!this._canAct()) {
+      return;
+    }
+    this.state = PlayerState.Blocking;
+    this.stateFrames = 0;
+    this.blockStartFrame = currentFrame;
+  }
+}
+
+module.exports = {
+  PlayerEntity,
+  PlayerState,
+};

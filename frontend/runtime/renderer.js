@@ -1,7 +1,18 @@
 'use strict';
 
+const { fpToFloat, FP_SCALE } = require('./native/fixed-point');
+const { GameConfig } = require('./native/game-config');
+const { GameWorld } = require('./native/game-world');
+const { InputManager } = require('./native/input-manager');
+const { FrameSyncManager } = require('./native/frame-sync-manager');
+const { formatRelativeTime } = require('./native/time-util');
+
 function getWx() {
   return typeof wx !== 'undefined' ? wx : null;
+}
+
+function now() {
+  return Date.now();
 }
 
 class MiniGameRenderer {
@@ -14,8 +25,37 @@ class MiniGameRenderer {
     this.height = 0;
     this.buttons = [];
     this._running = false;
-    this._boundTouch = null;
     this._frameRequest = null;
+
+    this._lastTouchButton = null;
+    this._joystickTouchId = null;
+    this._joystickVector = { x: 0, y: 0 };
+    this._blockTouchId = null;
+
+    this._input = new InputManager();
+    this._battle = {
+      active: false,
+      roomId: 0,
+      localPlayerId: 0,
+      phase: 'idle',
+      startData: null,
+      world: null,
+      frameSync: null,
+      countdown: 0,
+      result: null,
+      damageTexts: [],
+      cooldowns: {
+        attackUntil: 0,
+        dodgeUntil: 0,
+      },
+    };
+
+    this._handlers = {
+      gameStart: this._handleGameStart.bind(this),
+      gameCountdown: this._handleGameCountdown.bind(this),
+      gameOver: this._handleGameOver.bind(this),
+      roomClosed: this._handleRoomClosed.bind(this),
+    };
   }
 
   start() {
@@ -29,25 +69,39 @@ class MiniGameRenderer {
       return;
     }
 
-    const systemInfo = wxApi.getSystemInfoSync ? wxApi.getSystemInfoSync() : { screenWidth: 375, screenHeight: 667, pixelRatio: 2 };
+    const systemInfo = wxApi.getSystemInfoSync
+      ? wxApi.getSystemInfoSync()
+      : { screenWidth: 375, screenHeight: 667, pixelRatio: 2 };
+
     this.pixelRatio = systemInfo.pixelRatio || 2;
     this.width = systemInfo.screenWidth;
     this.height = systemInfo.screenHeight;
-
     this.canvas = this._resolveCanvas(wxApi);
     this.canvas.width = Math.floor(this.width * this.pixelRatio);
     this.canvas.height = Math.floor(this.height * this.pixelRatio);
     this.ctx = this.canvas.getContext('2d');
     this.ctx.scale(this.pixelRatio, this.pixelRatio);
 
-    this._boundTouch = this._handleTouch.bind(this);
     if (wxApi.onTouchStart) {
-      wxApi.onTouchStart(this._boundTouch);
+      wxApi.onTouchStart((event) => this._handleTouchStart(event));
     }
-
+    if (wxApi.onTouchMove) {
+      wxApi.onTouchMove((event) => this._handleTouchMove(event));
+    }
+    if (wxApi.onTouchEnd) {
+      wxApi.onTouchEnd((event) => this._handleTouchEnd(event));
+    }
+    if (wxApi.onTouchCancel) {
+      wxApi.onTouchCancel((event) => this._handleTouchEnd(event));
+    }
     if (wxApi.setPreferredFramesPerSecond) {
       wxApi.setPreferredFramesPerSecond(30);
     }
+
+    this.runtime.onEvent('game_start', this._handlers.gameStart);
+    this.runtime.onEvent('game_countdown', this._handlers.gameCountdown);
+    this.runtime.onEvent('game_over', this._handlers.gameOver);
+    this.runtime.onEvent('room_closed', this._handlers.roomClosed);
 
     this._running = true;
     this._loop();
@@ -58,8 +112,24 @@ class MiniGameRenderer {
       return;
     }
 
+    this._update();
     this._draw();
     this._frameRequest = this._requestFrame(() => this._loop());
+  }
+
+  _update() {
+    const snapshot = this.runtime.snapshot();
+    const timestamp = now();
+
+    if (snapshot.game && snapshot.game.startData) {
+      this._ensureBattleSession(snapshot);
+    }
+
+    if (this._battle.active && this._battle.frameSync) {
+      this._battle.frameSync.update();
+    }
+
+    this._battle.damageTexts = this._battle.damageTexts.filter((item) => item.until > timestamp);
   }
 
   _draw() {
@@ -67,151 +137,701 @@ class MiniGameRenderer {
     const ctx = this.ctx;
     const width = this.width;
     const height = this.height;
+    const scene = this._getScene(state);
 
     ctx.clearRect(0, 0, width, height);
+    this.buttons = [];
+    this._drawBackground(scene);
 
-    const bg = ctx.createLinearGradient ? ctx.createLinearGradient(0, 0, width, height) : null;
-    if (bg) {
-      bg.addColorStop(0, '#0f172a');
-      bg.addColorStop(1, '#1e293b');
-      ctx.fillStyle = bg;
+    if (scene === 'boot') {
+      this._drawBootScene(state);
+      return;
+    }
+
+    if (scene === 'battle') {
+      this._drawBattleScene(state);
+      return;
+    }
+
+    this._drawHeader(state, scene);
+    if (scene === 'room') {
+      this._drawRoomScene(state);
+      return;
+    }
+
+    this._drawLobbyScene(state);
+  }
+
+  _getScene(state) {
+    if (state.bootPhase !== 'ready') {
+      return 'boot';
+    }
+
+    if (this._battle.active || (state.game && state.game.startData)) {
+      return 'battle';
+    }
+
+    if (state.currentRoom) {
+      return 'room';
+    }
+
+    return 'lobby';
+  }
+
+  _drawBackground(scene) {
+    const ctx = this.ctx;
+    const gradient = ctx.createLinearGradient ? ctx.createLinearGradient(0, 0, this.width, this.height) : null;
+    if (gradient) {
+      if (scene === 'battle') {
+        gradient.addColorStop(0, '#08111f');
+        gradient.addColorStop(1, '#13253d');
+      } else {
+        gradient.addColorStop(0, '#0f172a');
+        gradient.addColorStop(1, '#1e293b');
+      }
+      ctx.fillStyle = gradient;
     } else {
       ctx.fillStyle = '#0f172a';
     }
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(0, 0, this.width, this.height);
+  }
 
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = 'bold 24px sans-serif';
-    ctx.fillText('Mini Runtime HUD', 20, 38);
-
-    ctx.font = '14px sans-serif';
+  _drawHeader(state, scene) {
+    const ctx = this.ctx;
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 28px sans-serif';
+    ctx.fillText(scene === 'lobby' ? '原生大厅' : '原生房间', 20, 40);
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText(`阶段: ${state.bootPhase}`, 20, 64);
-    ctx.fillText(`WS: ${state.socketStatus}`, 20, 84);
-    ctx.fillText(`用户: ${state.session.userId || '-'}`, 20, 104);
-    ctx.fillText(`游戏态: ${state.game.state}`, 20, 124);
-
+    ctx.font = '14px sans-serif';
+    ctx.fillText(`用户: ${state.session.userId || '-'}`, 20, 66);
+    ctx.fillText(`网络: ${state.socketStatus}`, 140, 66);
     if (state.lastError) {
-      ctx.fillStyle = '#fca5a5';
-      this._fillWrappedText(state.lastError, 20, 150, width - 40, 18);
+      ctx.fillStyle = '#fecaca';
+      this._fillWrappedText(state.lastError, 20, 90, this.width - 40, 18);
     }
+  }
 
-    const topButtonsY = state.lastError ? 212 : 160;
-    this.buttons = [];
-    this._drawButton('刷新房间', 20, topButtonsY, 100, 36, () => this.runtime.refreshRooms());
-    this._drawButton('创建房间', 132, topButtonsY, 100, 36, () => {
+  _drawBootScene(state) {
+    const ctx = this.ctx;
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = 'bold 30px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('原生小游戏启动中', this.width / 2, this.height / 2 - 40);
+    ctx.font = '16px sans-serif';
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText(`阶段: ${state.bootPhase}`, this.width / 2, this.height / 2);
+    ctx.fillText(`WS: ${state.socketStatus}`, this.width / 2, this.height / 2 + 28);
+    if (state.lastError) {
+      ctx.fillStyle = '#fecaca';
+      this._fillWrappedText(state.lastError, 24, this.height / 2 + 70, this.width - 48, 20);
+    }
+    ctx.textAlign = 'left';
+  }
+
+  _drawLobbyScene(state) {
+    const width = this.width;
+    let currentY = state.lastError ? 148 : 108;
+
+    this._drawButton('刷新', 20, currentY, 86, 36, () => this.runtime.refreshRooms());
+    this._drawButton('创建房间', 118, currentY, 110, 36, () => {
       const suffix = String(Date.now()).slice(-4);
       this.runtime.createRoom(`房间${suffix}`, 2);
     });
-    this._drawButton('重连WS', 244, topButtonsY, 100, 36, async () => {
-      this.runtime.disconnectSocket();
-      await this.runtime.connectSocket();
+    this._drawButton('退出登录', 240, currentY, 104, 36, async () => {
+      this.runtime.logout();
+      await this.runtime.bootstrap();
     });
 
-    let currentY = topButtonsY + 60;
-    currentY = this._drawCurrentRoom(state, currentY);
-    currentY = this._drawGamePanel(state, currentY);
-
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = 'bold 18px sans-serif';
-    ctx.fillText(`房间列表 (${state.rooms.length})`, 20, currentY);
-
-    let y = currentY + 20;
-    const cardHeight = 82;
-    state.rooms.slice(0, 5).forEach((room) => {
-      ctx.fillStyle = '#1e293b';
-      this._roundRect(20, y, width - 40, cardHeight, 12, '#1e293b');
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = 'bold 16px sans-serif';
-      ctx.fillText(room.name || `房间 ${room.id}`, 34, y + 24);
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '13px sans-serif';
-      ctx.fillText(`ID ${room.id}  ${room.current_players}/${room.max_players}  ${room.status}`, 34, y + 48);
-      ctx.fillText(`Owner ${room.owner_id}`, 34, y + 66);
-
-      if (room.status === 'waiting' && room.current_players < room.max_players) {
-        this._drawButton('加入', width - 96, y + 22, 56, 32, () => this.runtime.joinRoom(room.id), 8);
-      }
-      y += cardHeight + 12;
-    });
+    currentY += 64;
+    this.ctx.fillStyle = '#cbd5e1';
+    this.ctx.font = 'bold 18px sans-serif';
+    this.ctx.fillText(`房间列表 (${state.rooms.length})`, 20, currentY);
+    currentY += 16;
 
     if (state.rooms.length === 0) {
-      ctx.fillStyle = '#64748b';
-      ctx.font = '14px sans-serif';
-      ctx.fillText('当前没有房间，可以直接创建一个。', 20, y + 8);
+      this._drawCard(20, currentY, width - 40, 84, '#172033');
+      this.ctx.fillStyle = '#94a3b8';
+      this.ctx.font = '14px sans-serif';
+      this.ctx.fillText('当前没有房间，点击上方“创建房间”即可开始。', 34, currentY + 44);
+      return;
     }
 
-    ctx.fillStyle = '#64748b';
-    ctx.font = '12px sans-serif';
-    ctx.fillText('黑屏已替换为原生调试界面。后续可继续做完整游戏 UI。', 20, height - 18);
+    state.rooms.slice(0, 6).forEach((room) => {
+      currentY += 20;
+      this._drawCard(20, currentY, width - 40, 92, '#172033');
+      this.ctx.fillStyle = '#f8fafc';
+      this.ctx.font = 'bold 16px sans-serif';
+      this.ctx.fillText(room.name || `房间 ${room.id}`, 34, currentY + 26);
+      this.ctx.fillStyle = '#94a3b8';
+      this.ctx.font = '13px sans-serif';
+      this.ctx.fillText(`房主 ${room.owner_id}`, 34, currentY + 48);
+      this.ctx.fillText(`${room.current_players}/${room.max_players} 人  ${room.status}`, 34, currentY + 68);
+      this.ctx.fillText(`创建于 ${formatRelativeTime(room.created_at)}`, 34, currentY + 86);
+
+      const canJoin = room.status === 'waiting' && room.current_players < room.max_players;
+      this._drawButton(canJoin ? '加入' : '满员', width - 92, currentY + 28, 52, 30, canJoin ? () => this.runtime.joinRoom(room.id) : null, 8, canJoin ? '#2563eb' : '#475569');
+      currentY += 92;
+    });
   }
 
-  _drawCurrentRoom(state, startY) {
-    const ctx = this.ctx;
-    const width = this.width;
+  _drawRoomScene(state) {
     const room = state.currentRoom;
-
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = 'bold 18px sans-serif';
-    ctx.fillText('当前房间', 20, startY);
-
-    const cardY = startY + 16;
-    this._roundRect(20, cardY, width - 40, 90, 12, '#172033');
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 16px sans-serif';
-    ctx.fillText(room ? room.name || `房间 ${room.id}` : '尚未加入房间', 34, cardY + 24);
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '13px sans-serif';
-
-    if (room) {
-      ctx.fillText(`ID ${room.id}  ${room.current_players}/${room.max_players}  ${room.status}`, 34, cardY + 48);
-      ctx.fillText(`房主 ${room.owner_id}`, 34, cardY + 68);
-      if (room.owner_id === state.session.userId && room.status === 'waiting') {
-        this._drawButton('开始', width - 92, cardY + 18, 52, 28, () => this.runtime.startGame(room.id), 8);
-      } else {
-        this._drawButton('离开', width - 92, cardY + 18, 52, 28, () => this.runtime.leaveRoom(room.id), 8);
-      }
-    } else {
-      ctx.fillText('先创建房间，或从下方列表加入一个房间。', 34, cardY + 48);
+    if (!room) {
+      return;
     }
 
-    return cardY + 112;
-  }
-
-  _drawGamePanel(state, startY) {
-    const ctx = this.ctx;
     const width = this.width;
+    let currentY = state.lastError ? 148 : 108;
 
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = 'bold 18px sans-serif';
-    ctx.fillText('游戏状态', 20, startY);
+    this._drawCard(20, currentY, width - 40, 124, '#172033');
+    this.ctx.fillStyle = '#f8fafc';
+    this.ctx.font = 'bold 20px sans-serif';
+    this.ctx.fillText(room.name || `房间 ${room.id}`, 34, currentY + 30);
+    this.ctx.fillStyle = '#94a3b8';
+    this.ctx.font = '14px sans-serif';
+    this.ctx.fillText(`房主: ${room.owner_id}`, 34, currentY + 58);
+    this.ctx.fillText(`状态: ${room.status}`, 34, currentY + 80);
+    this.ctx.fillText(`人数: ${room.current_players}/${room.max_players}`, 34, currentY + 102);
 
-    const panelY = startY + 16;
-    this._roundRect(20, panelY, width - 40, 84, 12, '#111827');
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 15px sans-serif';
-    ctx.fillText(`状态: ${state.game.state}`, 34, panelY + 24);
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '13px sans-serif';
-
-    if (state.game.countdown) {
-      ctx.fillText(`倒计时: ${state.game.countdown}`, 34, panelY + 48);
-    } else if (state.game.startData) {
-      const players = Array.isArray(state.game.startData.players) ? state.game.startData.players.length : 0;
-      ctx.fillText(`已收到 game_start，玩家数: ${players}`, 34, panelY + 48);
-    } else if (state.game.lastFrame) {
-      ctx.fillText(`最新帧: ${state.game.lastFrame.frame_id || '-'}`, 34, panelY + 48);
-    } else if (state.game.result) {
-      ctx.fillText('结果已返回', 34, panelY + 48);
-    } else {
-      ctx.fillText('等待房间开始游戏事件。', 34, panelY + 48);
+    const isOwner = room.owner_id === state.session.userId;
+    this._drawButton('刷新房间', width - 124, currentY + 18, 84, 30, () => this.runtime.getRoom(room.id).then((data) => { this.runtime.state.currentRoom = data; }), 8);
+    this._drawButton('离开', width - 124, currentY + 58, 84, 30, () => this.runtime.leaveRoom(room.id), 8, '#334155');
+    if (isOwner) {
+      const canStart = room.status === 'waiting' && room.current_players >= 2;
+      this._drawButton(canStart ? '开始游戏' : '等待玩家', width - 124, currentY + 94, 84, 30, canStart ? () => this.runtime.startGame(room.id) : null, 8, canStart ? '#0f766e' : '#475569');
     }
 
-    return panelY + 106;
+    currentY += 152;
+    this.ctx.fillStyle = '#cbd5e1';
+    this.ctx.font = 'bold 18px sans-serif';
+    this.ctx.fillText('玩家槽位', 20, currentY);
+
+    currentY += 20;
+    for (let i = 0; i < room.max_players; i += 1) {
+      const occupied = i < room.current_players;
+      const x = 20 + (i % 2) * ((width - 52) / 2);
+      const y = currentY + Math.floor(i / 2) * 94;
+      this._drawCard(x, y, (width - 52) / 2, 78, occupied ? '#173454' : '#1f2937');
+      this.ctx.fillStyle = occupied ? '#f8fafc' : '#64748b';
+      this.ctx.font = 'bold 16px sans-serif';
+      this.ctx.fillText(occupied ? `玩家 ${i + 1}` : '等待加入', x + 16, y + 28);
+      this.ctx.font = '13px sans-serif';
+      this.ctx.fillText(occupied ? (i === 0 ? '房主席位' : '已连接') : '空槽位', x + 16, y + 50);
+    }
   }
 
-  _drawButton(label, x, y, w, h, onPress, radius) {
-    this._roundRect(x, y, w, h, radius || 10, '#2563eb');
+  _drawBattleScene(state) {
+    const ctx = this.ctx;
+    const battle = this._battle;
+    const arena = this._getArenaRect();
+    const localPlayer = battle.world ? battle.world.localPlayer : null;
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = 'bold 26px sans-serif';
+    ctx.fillText('原生战斗', 20, 38);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '14px sans-serif';
+    ctx.fillText(`房间: ${battle.roomId || (state.currentRoom && state.currentRoom.id) || '-'}`, 20, 62);
+    ctx.fillText(`网络: ${state.socketStatus}`, 130, 62);
+    ctx.fillText(`倒计时: ${battle.countdown}`, 240, 62);
+
+    this._drawCard(arena.x, arena.y, arena.w, arena.h, '#0b1220');
+    ctx.strokeStyle = '#1d4ed8';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(arena.x + 1, arena.y + 1, arena.w - 2, arena.h - 2);
+
+    if (battle.world) {
+      battle.world.getAllEntities().forEach((entity) => {
+        const position = this._mapToArena(entity.posX, entity.posY, arena);
+        const radius = entity.playerId === battle.localPlayerId ? 14 : 12;
+        let color = '#cbd5e1';
+        if (!entity.isAlive) {
+          color = '#475569';
+        } else if (entity.playerId === battle.localPlayerId) {
+          color = '#34d399';
+        } else {
+          color = '#f87171';
+        }
+
+        ctx.beginPath();
+        ctx.fillStyle = color;
+        ctx.arc(position.x, position.y, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (entity.state.indexOf('attack') === 0) {
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '12px sans-serif';
+        ctx.fillText(`P${entity.playerId}`, position.x - 12, position.y - 20);
+        this._drawMiniHp(position.x - 18, position.y + 18, 36, entity.hp / GameConfig.PLAYER_HP, entity.playerId === battle.localPlayerId);
+      });
+    }
+
+    battle.damageTexts.forEach((item) => {
+      const life = Math.max(0, item.until - now());
+      const offset = (900 - life) / 45;
+      ctx.fillStyle = item.color;
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText(item.text, item.x, item.y - offset);
+    });
+
+    this._drawBattleHud(battle, localPlayer, arena);
+    if (!battle.result) {
+      this._drawBattleControls();
+    }
+    this._drawBattleOverlays(state);
+  }
+
+  _drawBattleHud(battle, localPlayer, arena) {
+    const ctx = this.ctx;
+    const panelY = arena.y + arena.h + 16;
+    this._drawCard(20, panelY, this.width - 40, 110, '#13253d');
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 17px sans-serif';
+    ctx.fillText('战斗信息', 34, panelY + 26);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '13px sans-serif';
+    ctx.fillText(`逻辑帧: ${battle.world ? battle.world.logicFrame : 0}`, 34, panelY + 50);
+    ctx.fillText(`玩家状态: ${localPlayer ? localPlayer.state : '-'}`, 34, panelY + 72);
+    ctx.fillText(`生命值: ${localPlayer ? localPlayer.hp : '-'}`, 34, panelY + 94);
+
+    const rightX = this.width / 2 + 14;
+    ctx.fillText(`攻击冷却: ${Math.max(0, Math.ceil((battle.cooldowns.attackUntil - now()) / 100) / 10)}s`, rightX, panelY + 50);
+    ctx.fillText(`闪避冷却: ${Math.max(0, Math.ceil((battle.cooldowns.dodgeUntil - now()) / 100) / 10)}s`, rightX, panelY + 72);
+    ctx.fillText(`阶段: ${battle.phase}`, rightX, panelY + 94);
+  }
+
+  _drawBattleControls() {
+    const ctx = this.ctx;
+    const joystick = this._getJoystickBounds();
+    const buttons = this._getBattleButtons();
+
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(joystick.cx, joystick.cy, joystick.outerRadius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.arc(
+      joystick.cx + this._joystickVector.x * joystick.outerRadius * 0.55,
+      joystick.cy + this._joystickVector.y * joystick.outerRadius * 0.55,
+      joystick.knobRadius,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+
+    buttons.forEach((button) => {
+      const disabled = button.disabled && button.disabled();
+      ctx.beginPath();
+      ctx.fillStyle = disabled ? '#475569' : button.color;
+      ctx.arc(button.cx, button.cy, button.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(button.label, button.cx, button.cy);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      this.buttons.push({
+        kind: 'battle',
+        id: button.id,
+        x: button.cx - button.radius,
+        y: button.cy - button.radius,
+        w: button.radius * 2,
+        h: button.radius * 2,
+        onPress: button.onPress,
+        onRelease: button.onRelease,
+        disabled,
+      });
+    });
+  }
+
+  _drawBattleOverlays(state) {
+    const ctx = this.ctx;
+    const battle = this._battle;
+
+    if (battle.countdown > 0) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+      ctx.fillRect(0, 0, this.width, this.height);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 72px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(battle.countdown), this.width / 2, this.height / 2);
+      ctx.textAlign = 'left';
+    }
+
+    if (battle.world && battle.world.localPlayer && !battle.world.localPlayer.isAlive && !battle.result) {
+      ctx.fillStyle = 'rgba(127, 29, 29, 0.35)';
+      ctx.fillRect(0, 0, this.width, this.height);
+      ctx.fillStyle = '#fecaca';
+      ctx.font = 'bold 28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('你已阵亡', this.width / 2, 110);
+      ctx.font = '14px sans-serif';
+      ctx.fillText('等待本局结算', this.width / 2, 138);
+      ctx.textAlign = 'left';
+    }
+
+    if (battle.result) {
+      this._drawCard(24, 92, this.width - 48, this.height - 184, 'rgba(15, 23, 42, 0.96)');
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 26px sans-serif';
+      const winnerId = battle.result.winner_id;
+      const title =
+        winnerId === null
+          ? '平局'
+          : winnerId === battle.localPlayerId
+            ? '胜利'
+            : '失败';
+      ctx.fillText(title, 44, 128);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '14px sans-serif';
+      ctx.fillText(`战斗已结束，当前房间状态: ${(state.currentRoom && state.currentRoom.status) || 'unknown'}`, 44, 152);
+
+      let y = 186;
+      (battle.result.players || []).slice(0, 6).forEach((player) => {
+        this._drawCard(40, y, this.width - 80, 56, '#172033');
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.fillText(`#${player.rank} 玩家 ${player.player_id}`, 54, y + 22);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '12px sans-serif';
+        ctx.fillText(`输出 ${player.damage_dealt}  承伤 ${player.damage_taken}  击杀 ${player.kills}`, 54, y + 42);
+        y += 66;
+      });
+
+      this._drawButton('返回大厅', this.width / 2 - 52, this.height - 126, 104, 38, async () => {
+        const currentRoom = this.runtime.snapshot().currentRoom;
+        if (currentRoom) {
+          await this.runtime.leaveRoom(currentRoom.id);
+        } else {
+          this.runtime.resetGameState();
+          await this.runtime.refreshRooms();
+        }
+        this._teardownBattle();
+      }, 10, '#0f766e');
+    }
+  }
+
+  _handleGameStart(event) {
+    const snapshot = this.runtime.snapshot();
+    if (!event || !event.data) {
+      return;
+    }
+    this._startBattle(snapshot.currentRoom ? snapshot.currentRoom.id : 0, event.data, snapshot.session.userId);
+  }
+
+  _handleGameCountdown(event) {
+    if (!this._battle.active && this.runtime.snapshot().game.startData) {
+      this._ensureBattleSession(this.runtime.snapshot());
+    }
+    this._battle.countdown = Number(event && event.data && event.data.count ? event.data.count : 0);
+    if (this._battle.countdown === 0 && this._battle.frameSync) {
+      this._battle.phase = 'playing';
+      this._battle.frameSync.start();
+    } else if (this._battle.countdown > 0) {
+      this._battle.phase = 'countdown';
+    }
+  }
+
+  _handleGameOver() {
+    if (!this._battle.active || !this._battle.world) {
+      return;
+    }
+    this._battle.phase = 'finished';
+    this._battle.result = this._battle.world.getResults();
+    this.runtime.state.game.result = this._battle.result;
+  }
+
+  _handleRoomClosed() {
+    this._teardownBattle();
+  }
+
+  _ensureBattleSession(snapshot) {
+    const roomId = snapshot.currentRoom ? snapshot.currentRoom.id : 0;
+    if (this._battle.active && this._battle.roomId === roomId) {
+      return;
+    }
+    this._startBattle(roomId, snapshot.game.startData, snapshot.session.userId);
+    this._battle.countdown = snapshot.game.countdown || 0;
+  }
+
+  _startBattle(roomId, startData, localPlayerId) {
+    this._teardownBattle();
+
+    const world = new GameWorld();
+    const frameSync = new FrameSyncManager(this.runtime, world, this._input);
+    frameSync.init(startData, localPlayerId);
+    frameSync.on('frame', () => {
+      this._battle.phase = 'playing';
+    });
+    frameSync.on('hit', (hit) => this._pushDamageText(hit.targetId, hit.damage > 0 ? `-${hit.damage}` : '挡', hit.parried ? '#fbbf24' : '#fca5a5'));
+    frameSync.on('parry', (hit) => this._pushDamageText(hit.targetId, '破招', '#fde68a'));
+    frameSync.on('player_dead', (data) => this._pushDamageText(data.deadId, '击倒', '#ffffff'));
+    frameSync.on('game_over', () => {
+      this._battle.phase = 'finished';
+      this._battle.result = world.getResults();
+      this.runtime.state.game.result = this._battle.result;
+    });
+
+    this._battle.active = true;
+    this._battle.roomId = roomId;
+    this._battle.localPlayerId = localPlayerId;
+    this._battle.phase = 'countdown';
+    this._battle.world = world;
+    this._battle.frameSync = frameSync;
+    this._battle.startData = startData;
+    this._battle.countdown = 3;
+    this._battle.result = null;
+    this._battle.damageTexts = [];
+    this._input.reset();
+  }
+
+  _teardownBattle() {
+    if (this._battle.frameSync) {
+      this._battle.frameSync.destroy();
+    }
+    this.runtime.resetGameState();
+    this._battle.active = false;
+    this._battle.roomId = 0;
+    this._battle.phase = 'idle';
+    this._battle.startData = null;
+    this._battle.world = null;
+    this._battle.frameSync = null;
+    this._battle.countdown = 0;
+    this._battle.result = null;
+    this._battle.damageTexts = [];
+    this._battle.cooldowns.attackUntil = 0;
+    this._battle.cooldowns.dodgeUntil = 0;
+    this._joystickTouchId = null;
+    this._blockTouchId = null;
+    this._joystickVector = { x: 0, y: 0 };
+    this._input.reset();
+  }
+
+  _pushDamageText(playerId, text, color) {
+    if (!this._battle.world) {
+      return;
+    }
+    const entity = this._battle.world.getEntity(playerId);
+    if (!entity) {
+      return;
+    }
+    const arena = this._getArenaRect();
+    const position = this._mapToArena(entity.posX, entity.posY, arena);
+    this._battle.damageTexts.push({
+      x: position.x - 10,
+      y: position.y - 18,
+      text,
+      color,
+      until: now() + 900,
+    });
+  }
+
+  _handleTouchStart(event) {
+    const touches = event.changedTouches || event.touches || [];
+    const state = this.runtime.snapshot();
+    const scene = this._getScene(state);
+
+    for (let i = 0; i < touches.length; i += 1) {
+      const touch = touches[i];
+      const x = touch.clientX;
+      const y = touch.clientY;
+
+      if (scene === 'battle' && !this._battle.result && this._tryHandleBattleTouchStart(touch.identifier, x, y)) {
+        continue;
+      }
+
+      const button = this.buttons.find((item) => !item.disabled && this._pointInRect(x, y, item));
+      if (button && button.onPress) {
+        this._lastTouchButton = button;
+        Promise.resolve(button.onPress()).catch((error) => {
+          this.runtime._recordError(error.message || String(error));
+        });
+      }
+    }
+  }
+
+  _handleTouchMove(event) {
+    const touches = event.touches || [];
+    for (let i = 0; i < touches.length; i += 1) {
+      const touch = touches[i];
+      if (touch.identifier === this._joystickTouchId) {
+        this._updateJoystick(touch.clientX, touch.clientY);
+      }
+    }
+  }
+
+  _handleTouchEnd(event) {
+    const touches = event.changedTouches || [];
+    for (let i = 0; i < touches.length; i += 1) {
+      const touch = touches[i];
+      const identifier = touch.identifier;
+
+      if (identifier === this._joystickTouchId) {
+        this._joystickTouchId = null;
+        this._joystickVector = { x: 0, y: 0 };
+        this._input.setMove(0, 0);
+      }
+
+      if (identifier === this._blockTouchId) {
+        this._blockTouchId = null;
+        this._input.setActionHeld('block', false);
+      }
+
+      const button = this.buttons.find((item) => item.id && this._pointInRect(touch.clientX, touch.clientY, item));
+      if (button && button.onRelease) {
+        button.onRelease();
+      }
+    }
+    this._lastTouchButton = null;
+  }
+
+  _tryHandleBattleTouchStart(identifier, x, y) {
+    const joystick = this._getJoystickBounds();
+    const dx = x - joystick.cx;
+    const dy = y - joystick.cy;
+    const joystickDistance = Math.sqrt(dx * dx + dy * dy);
+    if (joystickDistance <= joystick.outerRadius + 18 && this._joystickTouchId === null) {
+      this._joystickTouchId = identifier;
+      this._updateJoystick(x, y);
+      return true;
+    }
+
+    const buttons = this._getBattleButtons();
+    for (let i = 0; i < buttons.length; i += 1) {
+      const button = buttons[i];
+      const bx = x - button.cx;
+      const by = y - button.cy;
+      if (Math.sqrt(bx * bx + by * by) <= button.radius) {
+        if (button.id === 'block') {
+          this._blockTouchId = identifier;
+        }
+        if (!button.disabled || !button.disabled()) {
+          button.onPress();
+        }
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  _updateJoystick(x, y) {
+    const joystick = this._getJoystickBounds();
+    const dx = x - joystick.cx;
+    const dy = y - joystick.cy;
+    const distance = Math.sqrt(dx * dx + dy * dy) || 1;
+    const clamped = Math.min(distance, joystick.outerRadius);
+    const nx = dx / distance;
+    const ny = dy / distance;
+    this._joystickVector = {
+      x: nx * (clamped / joystick.outerRadius),
+      y: ny * (clamped / joystick.outerRadius),
+    };
+    this._input.setMove(Math.round(this._joystickVector.x * FP_SCALE), Math.round(this._joystickVector.y * FP_SCALE));
+  }
+
+  _getJoystickBounds() {
+    return {
+      cx: 94,
+      cy: this.height - 92,
+      outerRadius: 48,
+      knobRadius: 20,
+    };
+  }
+
+  _getBattleButtons() {
+    const y = this.height - 94;
+    const attackUntil = this._battle.cooldowns.attackUntil;
+    const dodgeUntil = this._battle.cooldowns.dodgeUntil;
+
+    return [
+      {
+        id: 'attack',
+        label: '攻',
+        cx: this.width - 78,
+        cy: y,
+        radius: 28,
+        color: '#dc2626',
+        disabled: () => attackUntil > now(),
+        onPress: () => {
+          if (attackUntil > now()) {
+            return;
+          }
+          this._battle.cooldowns.attackUntil = now() + 600;
+          this._input.triggerAction('attack');
+        },
+      },
+      {
+        id: 'dodge',
+        label: '闪',
+        cx: this.width - 138,
+        cy: y + 26,
+        radius: 24,
+        color: '#2563eb',
+        disabled: () => dodgeUntil > now(),
+        onPress: () => {
+          if (dodgeUntil > now()) {
+            return;
+          }
+          this._battle.cooldowns.dodgeUntil = now() + 1000;
+          this._input.triggerAction('dodge');
+        },
+      },
+      {
+        id: 'block',
+        label: '挡',
+        cx: this.width - 196,
+        cy: y - 4,
+        radius: 24,
+        color: '#0f766e',
+        onPress: () => {
+          this._input.setActionHeld('block', true);
+        },
+        onRelease: () => {
+          this._input.setActionHeld('block', false);
+        },
+      },
+    ];
+  }
+
+  _getArenaRect() {
+    return {
+      x: 20,
+      y: 84,
+      w: this.width - 40,
+      h: Math.min(300, Math.max(220, this.height * 0.42)),
+    };
+  }
+
+  _mapToArena(posX, posY, arena) {
+    const startData = this._battle.startData || {};
+    const mapWidth = fpToFloat(startData.map_width || GameConfig.MAP_WIDTH);
+    const mapHeight = fpToFloat(startData.map_height || GameConfig.MAP_HEIGHT);
+    return {
+      x: arena.x + (fpToFloat(posX) / mapWidth) * arena.w,
+      y: arena.y + arena.h - (fpToFloat(posY) / mapHeight) * arena.h,
+    };
+  }
+
+  _drawMiniHp(x, y, width, ratio, isSelf) {
+    const ctx = this.ctx;
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(x, y, width, 5);
+    ctx.fillStyle = isSelf ? '#34d399' : '#fb7185';
+    ctx.fillRect(x, y, width * Math.max(0, ratio), 5);
+  }
+
+  _drawButton(label, x, y, w, h, onPress, radius, fillStyle) {
+    this._drawCard(x, y, w, h, fillStyle || '#2563eb', radius || 10);
     this.ctx.fillStyle = '#ffffff';
     this.ctx.font = 'bold 14px sans-serif';
     this.ctx.textAlign = 'center';
@@ -219,7 +839,11 @@ class MiniGameRenderer {
     this.ctx.fillText(label, x + w / 2, y + h / 2 + 1);
     this.ctx.textAlign = 'left';
     this.ctx.textBaseline = 'alphabetic';
-    this.buttons.push({ x, y, w, h, onPress });
+    this.buttons.push({ x, y, w, h, onPress, disabled: !onPress });
+  }
+
+  _drawCard(x, y, w, h, fillStyle, radius) {
+    this._roundRect(x, y, w, h, radius || 12, fillStyle);
   }
 
   _roundRect(x, y, w, h, r, fillStyle) {
@@ -253,22 +877,8 @@ class MiniGameRenderer {
     }
   }
 
-  _handleTouch(event) {
-    if (!event || !event.touches || event.touches.length === 0) {
-      return;
-    }
-
-    const touch = event.touches[0];
-    const x = touch.clientX;
-    const y = touch.clientY;
-    const button = this.buttons.find((item) => x >= item.x && x <= item.x + item.w && y >= item.y && y <= item.y + item.h);
-    if (!button) {
-      return;
-    }
-
-    Promise.resolve(button.onPress()).catch((error) => {
-      this.runtime._recordError(error.message || String(error));
-    });
+  _pointInRect(x, y, rect) {
+    return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
   }
 
   _resolveCanvas(wxApi) {
