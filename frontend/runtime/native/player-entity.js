@@ -1,7 +1,7 @@
 'use strict';
 
 const { fpMul, fpDiv, fpClamp, fpDistance } = require('./fixed-point');
-const { GameConfig } = require('./game-config');
+const { GameConfig, buildAttackVisualSignature } = require('./game-config');
 
 const PlayerState = {
   Idle: 'idle',
@@ -12,6 +12,7 @@ const PlayerState = {
   AttackRecovery: 'attack_recovery',
   Dodging: 'dodging',
   Blocking: 'blocking',
+  Hurt: 'hurt',
   Stunned: 'stunned',
   Dead: 'dead',
 };
@@ -62,11 +63,23 @@ class PlayerEntity {
   }
 
   get displayLoadout() {
-    return `${this.roleConfig.label}/${this.weaponConfig.label}`;
+    return this.weaponConfig.label;
   }
 
   get availableSkills() {
-    return (this.weaponConfig.skills || []).slice(0, 3);
+    const visible = [];
+    const seen = new Set();
+    (this.weaponConfig.skills || []).forEach((skill) => {
+      const signature = buildAttackVisualSignature(skill);
+      if (!signature || seen.has(signature)) {
+        return;
+      }
+      seen.add(signature);
+      if (visible.length < 3) {
+        visible.push(skill);
+      }
+    });
+    return visible;
   }
 
   applyInput(input, currentFrame) {
@@ -191,6 +204,18 @@ class PlayerEntity {
           this.isInvincible = false;
         }
         break;
+      case PlayerState.Blocking:
+        if (this.stateFrames >= GameConfig.BLOCK_DURATION) {
+          this.state = PlayerState.Idle;
+          this.stateFrames = 0;
+        }
+        break;
+      case PlayerState.Hurt:
+        if (this.stateFrames >= GameConfig.HURT_DURATION) {
+          this.state = PlayerState.Idle;
+          this.stateFrames = 0;
+        }
+        break;
       case PlayerState.Stunned:
         if (this.stateFrames >= GameConfig.PARRY_STUN_FRAMES) {
           this.state = PlayerState.Idle;
@@ -248,6 +273,20 @@ class PlayerEntity {
       this.hp = 0;
       this.state = PlayerState.Dead;
       this.deathFrame = currentFrame;
+      this.stateFrames = 0;
+      this.currentAttack = null;
+      this.currentActionKind = '';
+      this.currentSkillSlot = 0;
+      this._clearAttackTarget();
+      return;
+    }
+    if (this.state !== PlayerState.Blocking) {
+      this.state = PlayerState.Hurt;
+      this.stateFrames = 0;
+      this.currentAttack = null;
+      this.currentActionKind = '';
+      this.currentSkillSlot = 0;
+      this._clearAttackTarget();
     }
   }
 
@@ -274,6 +313,8 @@ class PlayerEntity {
     const weaponKey = GameConfig.WEAPON_CONFIGS[nextWeaponKey] ? nextWeaponKey : 'sword';
     this.weaponKey = weaponKey;
     this.weaponConfig = GameConfig.WEAPON_CONFIGS[weaponKey];
+    this.roleKey = this.weaponConfig.roleKey || 'warrior';
+    this.roleConfig = GameConfig.ROLE_CONFIGS[this.roleKey] || GameConfig.ROLE_CONFIGS.warrior;
   }
 
   _tryAttack() {
@@ -292,7 +333,7 @@ class PlayerEntity {
     if (!this._canAct()) {
       return;
     }
-    const attack = this.weaponConfig.skills[Math.max(0, slot - 1)];
+    const attack = this.availableSkills[Math.max(0, slot - 1)];
     if (!attack) {
       return;
     }
@@ -387,7 +428,7 @@ class PlayerEntity {
   }
 
   _tryBlock(currentFrame) {
-    if (!this._canAct()) {
+    if (!(this._canAct() || this.state === PlayerState.Blocking)) {
       return;
     }
     this.state = PlayerState.Blocking;

@@ -22,3 +22,14 @@ func TestStopGameClearsRoomMappings(t *testing.T) {
 		t.Fatal("expected player 202 room mapping to be removed")
 	}
 }
+
+func TestSpawnPositionsStayNearMapCenter(t *testing.T) {
+	for _, pos := range spawnPositions {
+		if pos[0] < 1180000 || pos[0] > 1380000 {
+			t.Fatalf("spawn x out of central range: %d", pos[0])
+		}
+		if pos[1] < 640000 || pos[1] > 760000 {
+			t.Fatalf("spawn y out of central range: %d", pos[1])
+		}
+	}
+}

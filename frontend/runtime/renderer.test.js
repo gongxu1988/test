@@ -46,12 +46,15 @@ function createContextRecorder() {
     closePath() {},
     fill() {},
     stroke() {},
+    ellipse() {},
     fillRect() {},
     strokeRect() {},
     clearRect() {},
     scale() {},
+    translate() {},
     save() {},
     restore() {},
+    setLineDash() {},
     fillText(text) {
       texts.push(String(text));
     },
@@ -78,16 +81,12 @@ function createRenderer() {
   return { renderer, runtime };
 }
 
-test('battle buttons expose large attack button and staggered side actions', () => {
+test('battle buttons expose large attack button with separated radial skills and side actions', () => {
   const { renderer } = createRenderer();
   const actions = [];
-  const held = [];
   renderer._input = {
     triggerAction(action) {
       actions.push(action);
-    },
-    setActionHeld(action, active) {
-      held.push([action, active]);
     },
     reset() {},
     setMove() {},
@@ -107,17 +106,16 @@ test('battle buttons expose large attack button and staggered side actions', () 
   buttons[3].onPress();
   buttons[4].onPress();
   buttons[6].onPress();
-  buttons[6].onRelease();
 
-  assert.deepEqual(actions, ['weapon', 'jump', 'skill1', 'skill2', 'skill3', 'switch_weapon']);
-  assert.deepEqual(held, [
-    ['block', true],
-    ['block', false],
-  ]);
+  assert.deepEqual(actions, ['weapon', 'jump', 'skill1', 'skill2', 'skill3', 'switch_weapon', 'block']);
   assert.ok(buttons[0].radius > buttons[1].radius);
+  assert.notEqual(buttons[1].label, '技1');
   assert.ok(buttons[4].cx > buttons[0].cx);
   assert.ok(buttons[4].cy < buttons[5].cy);
   assert.ok(buttons[5].cy < buttons[6].cy);
+  assert.ok(buttons[1].cx < buttons[0].cx);
+  assert.ok(buttons[2].cy < buttons[1].cy);
+  assert.ok(buttons[3].cy < buttons[0].cy);
   const bounds = buttons.reduce((box, button) => ({
     minX: Math.min(box.minX, button.cx - button.radius),
     maxX: Math.max(box.maxX, button.cx + button.radius),
@@ -129,20 +127,16 @@ test('battle buttons expose large attack button and staggered side actions', () 
     minY: Number.POSITIVE_INFINITY,
     maxY: Number.NEGATIVE_INFINITY,
   });
-  assert.ok(bounds.maxX - bounds.minX <= 160);
-  assert.ok(bounds.maxY - bounds.minY <= 130);
+  assert.ok(bounds.maxX - bounds.minX <= 180);
+  assert.ok(bounds.maxY - bounds.minY <= 160);
 });
 
-test('battle touch handling triggers manual skills and releases held block', () => {
+test('battle touch handling triggers manual skills and tap block', () => {
   const { renderer } = createRenderer();
   const actions = [];
-  const held = [];
   renderer._input = {
     triggerAction(action) {
       actions.push(action);
-    },
-    setActionHeld(action, active) {
-      held.push([action, active]);
     },
     reset() {},
     setMove() {},
@@ -157,7 +151,6 @@ test('battle touch handling triggers manual skills and releases held block', () 
   assert.equal(renderer._tryHandleBattleTouchStart(15, buttons[3].cx, buttons[3].cy), true);
   assert.equal(renderer._tryHandleBattleTouchStart(16, buttons[4].cx, buttons[4].cy), true);
   assert.equal(renderer._tryHandleBattleTouchStart(17, buttons[6].cx, buttons[6].cy), true);
-  assert.equal(renderer._blockTouchId, 17);
 
   renderer.buttons = buttons.map((button) => ({
     id: button.id,
@@ -171,14 +164,29 @@ test('battle touch handling triggers manual skills and releases held block', () 
     changedTouches: [{ identifier: 17, clientX: buttons[6].cx, clientY: buttons[6].cy }],
   });
 
-  assert.deepEqual(actions, ['weapon', 'jump', 'skill1', 'skill2', 'skill3', 'switch_weapon']);
-  assert.deepEqual(held, [
-    ['block', true],
-    ['block', false],
-  ]);
+  assert.deepEqual(actions, ['weapon', 'jump', 'skill1', 'skill2', 'skill3', 'switch_weapon', 'block']);
 });
 
-test('battle HUD, effects and teardown track role skill and shield-counter state', () => {
+test('switch weapon preview does not apply a second local weapon swap', () => {
+  const { renderer } = createRenderer();
+  let applyCount = 0;
+  renderer._battle.localPlayerId = 1;
+  renderer._battle.world = {
+    getEntity() {
+      return {
+        applyInput() {
+          applyCount += 1;
+        },
+      };
+    },
+  };
+
+  renderer._previewLocalAction('switch_weapon', '切换');
+
+  assert.equal(applyCount, 0);
+});
+
+test('battle HUD, effects and teardown track weapon skill and shield-counter state', () => {
   const { renderer, runtime } = createRenderer();
   renderer._battle.phase = 'playing';
   renderer._battle.localPlayerId = 1;
@@ -193,18 +201,8 @@ test('battle HUD, effects and teardown track role skill and shield-counter state
   renderer._joystickTouchId = 8;
   renderer._joystickVector = { x: 1, y: 1 };
   renderer._battle.world = {
-    getEntity() {
-      return {
-        playerId: 1,
-        posX: fpFromInt(100),
-        posY: fpFromInt(120),
-        currentTargetId: 2,
-        roleKey: 'mage',
-        roleConfig: { shortLabel: '法', label: '法师' },
-        weaponKey: 'wand',
-        weaponConfig: { shortLabel: '杖', label: '魔杖' },
-        hp: 88,
-      };
+    getEntity(playerId) {
+      return this.getAllEntities().find((entity) => entity.playerId === playerId) || null;
     },
     getAllEntities() {
       return [{
@@ -215,9 +213,14 @@ test('battle HUD, effects and teardown track role skill and shield-counter state
         roleKey: 'mage',
         roleConfig: { shortLabel: '法', label: '法师' },
         weaponKey: 'wand',
-        weaponConfig: { shortLabel: '杖', label: '魔杖' },
+        weaponConfig: { shortLabel: '杖', label: '魔杖', weaponAttack: { hitbox: { offsetX: fpFromInt(108), halfWidth: fpFromInt(24), halfHeight: fpFromInt(16) } } },
         currentActionKind: 'skill3',
-        currentAttack: { attackType: 'ranged', projectileSprites: ['frame_001', 'frame_002'], projectileScale: 0.18 },
+        currentAttack: {
+          attackType: 'ranged',
+          hitbox: { offsetX: fpFromInt(108), halfWidth: fpFromInt(24), halfHeight: fpFromInt(16) },
+          projectileSprites: ['frame_001', 'frame_002'],
+          projectileScale: 0.18,
+        },
         state: 'attack_active',
         hp: 88,
         isAlive: true,
@@ -236,15 +239,17 @@ test('battle HUD, effects and teardown track role skill and shield-counter state
 
   renderer._drawBattleHud(renderer._battle, renderer._battle.world.localPlayer, { y: 84, h: 280 });
   renderer._syncActionEffects();
+  renderer._spawnRangedEffectForHit({ attackerId: 1, targetId: 2, attackType: 'ranged' });
   renderer._previewLocalAction('block', '盾');
   renderer._previewLocalAction('skill1', '技1');
 
-  assert.ok(renderer.ctx.texts.some((text) => text.indexOf('技1 ') >= 0));
-  assert.ok(renderer.ctx.texts.some((text) => text.indexOf('装配 法师 / 魔杖') >= 0));
+  assert.ok(renderer.ctx.texts.some((text) => text.indexOf('武器 魔杖') >= 0));
   assert.ok(renderer._battle.effects.some((effect) => effect.type === 'projectile'));
-  assert.ok(renderer._battle.damageTexts.some((item) => item.text === '技1'));
 
   renderer._spineRole = {
+    hasRegion() {
+      return true;
+    },
     drawRegion() {
       return true;
     },
@@ -281,4 +286,46 @@ test('arena mapping uses broad vertical range for movement', () => {
   assert.ok(bottom.y - top.y > 180);
   assert.ok(center.y > renderer.height * 0.3);
   assert.ok(center.y < renderer.height * 0.7);
+});
+
+test('ranged projectile effects only spawn when target is inside attack distance', () => {
+  const { renderer } = createRenderer();
+  renderer._battle.world = {
+    getEntity(playerId) {
+      return this.getAllEntities().find((entity) => entity.playerId === playerId) || null;
+    },
+    getAllEntities() {
+      return [{
+        playerId: 1,
+        posX: fpFromInt(100),
+        posY: fpFromInt(120),
+        currentTargetId: 2,
+        currentAttack: {
+          attackType: 'ranged',
+          hitbox: { offsetX: fpFromInt(108), halfWidth: fpFromInt(24), halfHeight: fpFromInt(16) },
+          projectileSprites: ['frame_001'],
+          projectileScale: 0.18,
+          projectileDuration: 260,
+        },
+      }, {
+        playerId: 2,
+        posX: fpFromInt(190),
+        posY: fpFromInt(120),
+      }, {
+        playerId: 3,
+        posX: fpFromInt(420),
+        posY: fpFromInt(120),
+      }];
+    },
+  };
+
+  const attacker = renderer._battle.world.getEntity(1);
+  const nearTarget = renderer._battle.world.getEntity(2);
+  const farTarget = renderer._battle.world.getEntity(3);
+
+  renderer._spawnProjectileForEntity(attacker, nearTarget);
+  renderer._spawnProjectileForEntity(attacker, farTarget);
+
+  assert.equal(renderer._battle.effects.length, 1);
+  assert.equal(renderer._battle.effects[0].toX, nearTarget.posX);
 });

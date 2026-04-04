@@ -35,8 +35,8 @@ class CombatSystem {
         if (attack.attackType === 'ranged') {
           const dx = Math.abs(target.posX - attacker.posX);
           const dy = Math.abs(target.posY - attacker.posY);
-          const maxDx = attack.hitbox.offsetX + attack.hitbox.halfWidth;
-          const maxDy = Math.max(attack.hitbox.halfHeight * 6, attack.hitbox.offsetX / 2);
+          const maxDx = attack.rangeX || (attack.hitbox.offsetX + attack.hitbox.halfWidth);
+          const maxDy = attack.rangeY || Math.max(attack.hitbox.halfHeight * 6, attack.hitbox.offsetX / 2);
           if (dx > maxDx || dy > maxDy) {
             return;
           }

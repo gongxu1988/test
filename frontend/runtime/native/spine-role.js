@@ -192,6 +192,7 @@ function getEntityAnimationSpec(entity, resolved, instance) {
       spec.loop = false;
       spec.timeScale = isSkillAction ? 1.05 : 1.25;
       return spec;
+    case 'hurt':
     case 'stunned':
       spec.name = resolved.hurt;
       spec.loop = false;
@@ -270,6 +271,13 @@ class SpineRoleRenderer {
     );
     ctx.restore();
     return true;
+  }
+
+  hasRegion(name) {
+    if (!this._isReady || !this._atlas || !name) {
+      return false;
+    }
+    return Boolean(this._atlas.findRegion(name));
   }
 
   drawEntity(entity, x, y, options) {

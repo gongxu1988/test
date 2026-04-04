@@ -59,6 +59,24 @@ test('mage skill uses ranged attack metadata', () => {
   assert.equal(results[0].effectType, 'arcaneSeal');
 });
 
+test('ranged attacks do not hit targets outside their effective distance', () => {
+  const { attacker, target } = createPlayers('mage', 'warrior');
+  target.posX = fpFromInt(420);
+  attacker.applyInput({ move_x: 0, move_y: 0, actions: ['weapon'] }, 0);
+  attacker.refreshTargeting([attacker, target]);
+  for (let index = 0; index < 4; index += 1) {
+    attacker.updateState();
+    if (attacker.state === PlayerState.AttackActive) {
+      break;
+    }
+  }
+
+  const results = CombatSystem.resolveAttacks([attacker, target], 10);
+
+  assert.equal(results.length, 0);
+  assert.equal(target.hp, GameConfig.PLAYER_HP);
+});
+
 test('perfect parry triggers shield counter damage and stuns attacker', () => {
   const { attacker, target } = createPlayers('warrior', 'archer');
   enterAttackActive(attacker, 'weapon');

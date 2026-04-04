@@ -85,8 +85,8 @@ func (rs *RoomService) JoinRoom(ctx context.Context, roomID, playerID int64) err
 		return err
 	}
 
-	if room.Status != models.RoomStatusWaiting {
-		return fmt.Errorf("can only join rooms in waiting status")
+	if room.Status != models.RoomStatusWaiting && room.Status != models.RoomStatusPlaying {
+		return fmt.Errorf("can only join rooms in waiting or playing status")
 	}
 	if room.CurrentPlayers >= room.MaxPlayers {
 		return fmt.Errorf("room is full")

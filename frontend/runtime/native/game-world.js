@@ -80,9 +80,6 @@ class GameWorld {
       if (!entity || !entity.isAlive) {
         return;
       }
-      if (entity.state === 'blocking' && !(input.actions || []).includes('block')) {
-        entity.stopBlocking();
-      }
       entity.applyInput(input, this._logicFrame);
     });
 

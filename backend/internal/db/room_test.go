@@ -68,6 +68,26 @@ func TestJoinRoom(t *testing.T) {
 	}
 }
 
+func TestJoinPlayingRoomWithAvailableSlot(t *testing.T) {
+	ctx := context.Background()
+	rs := &RoomService{}
+
+	room, _ := rs.CreateRoom(ctx, 1, "Test", 3)
+	if err := rs.UpdateRoomStatus(ctx, room.ID, models.RoomStatusPlaying); err != nil {
+		t.Fatalf("UpdateRoomStatus failed: %v", err)
+	}
+
+	err := rs.JoinRoom(ctx, room.ID, 2)
+	if err != nil {
+		t.Fatalf("JoinRoom playing failed: %v", err)
+	}
+
+	updated, _ := rs.GetRoom(ctx, room.ID)
+	if updated.CurrentPlayers != 2 {
+		t.Errorf("Expected 2 players, got %d", updated.CurrentPlayers)
+	}
+}
+
 func TestJoinRoomFull(t *testing.T) {
 	ctx := context.Background()
 	rs := &RoomService{}
