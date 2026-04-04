@@ -61,8 +61,8 @@ function createContextRecorder() {
 function createRenderer() {
   const runtime = createRuntime();
   const renderer = new MiniGameRenderer(runtime, null);
-  renderer.width = 375;
-  renderer.height = 667;
+  renderer.width = 667;
+  renderer.height = 375;
   renderer.ctx = createContextRecorder();
   renderer._battle.active = true;
   renderer._battle.cooldowns = {
@@ -116,6 +116,8 @@ test('battle buttons expose large attack button and staggered side actions', () 
     ['block', true],
     ['block', false],
   ]);
+  assert.ok(buttons[0].radius > buttons[1].radius);
+  assert.ok(buttons[3].cy < buttons[0].cy);
 });
 
 test('battle touch handling triggers manual skills and releases held block', () => {
@@ -212,8 +214,8 @@ test('battle HUD, effects and teardown track role skill and shield-counter state
   renderer._drawBattleHud(renderer._battle, renderer._battle.world.localPlayer, { y: 84, h: 280 });
   renderer._syncActionEffects();
 
-  assert.ok(renderer.ctx.texts.some((text) => text.indexOf('技1:') >= 0));
-  assert.ok(renderer.ctx.texts.some((text) => text.indexOf('装配: 法师 / 魔杖') >= 0));
+  assert.ok(renderer.ctx.texts.some((text) => text.indexOf('技1 ') >= 0));
+  assert.ok(renderer.ctx.texts.some((text) => text.indexOf('装配 法师 / 魔杖') >= 0));
   assert.ok(renderer._battle.effects.some((effect) => effect.type === 'nova'));
 
   renderer._pushCombatEffect({ type: 'parryShield', playerId: 1, roleKey: 'mage', until: Date.now() + 100 });

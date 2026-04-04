@@ -40,6 +40,15 @@ test('resolveAnimationCatalog falls back safely when aliases are missing', () =>
   assert.equal(resolved.attackVariants[0].startup, 'skill_combo1');
 });
 
+test('resolveAnimationCatalog supports fuzzy attack alias matching', () => {
+  const resolved = resolveAnimationCatalog(
+    new Set(['idle', 'weaponskill02_combo']),
+    config.getRoleSpineAnimationAliases()
+  );
+
+  assert.equal(resolved.attackVariants[0].startup, 'weaponskill02_combo');
+});
+
 test('animation spec exposes airborne offset and non-looping weapon clips', () => {
   const resolved = resolveAnimationCatalog(
     new Set(['idle', 'climbdown', 'weaponskill02_1', 'weaponskill02_2', 'weaponskill02_3', 'weaponskill05_123']),

@@ -57,6 +57,28 @@ function pickFirstAvailable(available, candidates, fallback) {
       return candidates[index];
     }
   }
+
+  const availableNames = Array.from(available);
+  for (let index = 0; index < candidates.length; index += 1) {
+    const candidate = String(candidates[index] || '').toLowerCase();
+    if (!candidate) {
+      continue;
+    }
+    const normalizedCandidate = candidate.replace(/_[0-9]+$/, '').replace(/[0-9]+$/, '');
+    const fuzzy = availableNames.find((name) => {
+      const lower = String(name || '').toLowerCase();
+      const normalizedName = lower.replace(/_[0-9]+$/, '').replace(/[0-9]+$/, '');
+      return (
+        lower.indexOf(candidate) >= 0 ||
+        candidate.indexOf(lower) >= 0 ||
+        (normalizedCandidate && lower.indexOf(normalizedCandidate) === 0) ||
+        (normalizedName && candidate.indexOf(normalizedName) === 0)
+      );
+    });
+    if (fuzzy) {
+      return fuzzy;
+    }
+  }
   return fallback;
 }
 
@@ -123,11 +145,11 @@ function getEntityAnimationSpec(entity, resolved, instance) {
   };
 
   function resolveAttackPhase(phaseName) {
+    const variant = resolved.attackVariants[instance.attackVariantIndex < 0 ? 0 : instance.attackVariantIndex] || resolved.attackVariants[0];
     const phases = entity && entity.currentAttack && entity.currentAttack.animationPhases;
     if (phases && phases[phaseName] && phases[phaseName].length > 0) {
-      return pickFirstAvailable(resolved.available, phases[phaseName], resolved.idle);
+      return pickFirstAvailable(resolved.available, phases[phaseName], variant[phaseName] || resolved.idle);
     }
-    const variant = resolved.attackVariants[instance.attackVariantIndex < 0 ? 0 : instance.attackVariantIndex] || resolved.attackVariants[0];
     return variant[phaseName];
   }
 
@@ -212,7 +234,8 @@ class SpineRoleRenderer {
 
     const instance = this._getInstance(entity.playerId);
     const animation = getEntityAnimationSpec(entity, this._resolvedAnimations, instance);
-    if (instance.animationName !== animation.name || instance.loop !== animation.loop || instance.state !== entity.state) {
+    const actionToken = `${entity.state}:${entity.currentActionKind || ''}:${entity.currentSkillSlot || 0}:${animation.name}:${animation.loop}`;
+    if (instance.animationToken !== actionToken) {
       const track = instance.animationState.setAnimation(0, animation.name, animation.loop);
       if (track) {
         track.timeScale = animation.timeScale;
@@ -220,6 +243,7 @@ class SpineRoleRenderer {
       instance.animationName = animation.name;
       instance.loop = animation.loop;
       instance.state = entity.state;
+      instance.animationToken = actionToken;
     }
 
     const now = Date.now() / 1000;
@@ -262,6 +286,7 @@ class SpineRoleRenderer {
       animationState,
       attackVariantIndex: -1,
       animationName: this._resolvedAnimations.idle,
+      animationToken: `idle::0:${this._resolvedAnimations.idle}:true`,
       loop: true,
       state: 'idle',
       lastFrameAt: Date.now() / 1000,

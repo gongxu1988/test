@@ -362,14 +362,15 @@ class MiniGameRenderer {
     const arena = this._getArenaRect();
     const localPlayer = battle.world ? battle.world.localPlayer : null;
 
+    this._drawCard(16, 14, this.width - 32, 48, '#0f1b31');
     ctx.fillStyle = '#e2e8f0';
-    ctx.font = 'bold 26px sans-serif';
-    ctx.fillText('横版战斗', 20, 38);
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText('横屏战斗', 30, 45);
     ctx.fillStyle = '#94a3b8';
-    ctx.font = '14px sans-serif';
-    ctx.fillText(`房间: ${battle.roomId || (state.currentRoom && state.currentRoom.id) || '-'}`, 20, 62);
-    ctx.fillText(`网络: ${state.socketStatus}`, 130, 62);
-    ctx.fillText(`倒计时: ${battle.countdown}`, 240, 62);
+    ctx.font = '13px sans-serif';
+    ctx.fillText(`房间 ${battle.roomId || (state.currentRoom && state.currentRoom.id) || '-'}`, 170, 34);
+    ctx.fillText(`网络 ${state.socketStatus}`, 170, 52);
+    ctx.fillText(`倒计时 ${battle.countdown}`, this.width - 110, 45);
 
     this._drawCard(arena.x, arena.y, arena.w, arena.h, '#0b1220');
     ctx.fillStyle = '#09182f';
@@ -428,10 +429,15 @@ class MiniGameRenderer {
           ctx.stroke();
         }
 
-        ctx.fillStyle = '#f8fafc';
-        ctx.font = '12px sans-serif';
-        ctx.fillText(`${entity.roleConfig.shortLabel}${entity.weaponConfig.shortLabel} P${entity.playerId}`, position.x - 24, position.y - 28);
-        this._drawMiniHp(position.x - 20, position.y + 22, 40, entity.hp / GameConfig.PLAYER_HP, entity.playerId === battle.localPlayerId);
+        const nameplateY = position.y - 54;
+        this._drawNameplate(
+          position.x - 34,
+          nameplateY,
+          68,
+          `${entity.roleConfig.shortLabel}${entity.weaponConfig.shortLabel} P${entity.playerId}`,
+          entity.hp / GameConfig.PLAYER_HP,
+          entity.playerId === battle.localPlayerId
+        );
       });
     }
 
@@ -454,19 +460,20 @@ class MiniGameRenderer {
 
   _drawBattleHud(battle, localPlayer, arena) {
     const ctx = this.ctx;
-    const panelY = arena.y + arena.h + 14;
-    this._drawCard(20, panelY, this.width - 40, 124, '#13253d');
+    const panelW = Math.min(346, Math.max(260, this.width * 0.42));
+    const panelH = 88;
+    const panelY = this.height - panelH - 18;
+    this._drawCard(18, panelY, panelW, panelH, '#13253d');
     ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 17px sans-serif';
-    ctx.fillText('战斗信息', 34, panelY + 26);
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillText('战斗信息', 32, panelY + 22);
     ctx.fillStyle = '#94a3b8';
-    ctx.font = '13px sans-serif';
-    ctx.fillText(`逻辑帧: ${battle.world ? battle.world.logicFrame : 0}`, 34, panelY + 50);
-    ctx.fillText(`玩家状态: ${localPlayer ? localPlayer.state : '-'}`, 34, panelY + 72);
-    ctx.fillText(`装配: ${localPlayer ? localPlayer.displayRole : '-'} / ${localPlayer ? localPlayer.displayWeapon : '-'}`, 34, panelY + 94);
-    ctx.fillText(`生命值: ${localPlayer ? localPlayer.hp : '-'}`, 34, panelY + 116);
+    ctx.font = '12px sans-serif';
+    ctx.fillText(`逻辑帧 ${battle.world ? battle.world.logicFrame : 0}`, 32, panelY + 44);
+    ctx.fillText(`状态 ${localPlayer ? localPlayer.state : '-'}`, 32, panelY + 62);
+    ctx.fillText(`装配 ${localPlayer ? localPlayer.displayRole : '-'} / ${localPlayer ? localPlayer.displayWeapon : '-'}`, 32, panelY + 80);
 
-    const rightX = this.width / 2 + 14;
+    const rightX = 170;
     const weaponUntil = battle.cooldowns.weaponUntil || battle.cooldowns.attackUntil;
     const switchUntil = battle.cooldowns.weaponSwitchUntil || 0;
     const jumpUntil = battle.cooldowns.jumpUntil || battle.cooldowns.dodgeUntil;
@@ -476,11 +483,10 @@ class MiniGameRenderer {
       battle.cooldowns.skill3Until || 0,
       battle.cooldowns.skill4Until || 0,
     ];
-    const skillSummary = skillTimes.map((value, index) => `技${index + 1}:${Math.max(0, Math.ceil((value - now()) / 100) / 10)}s`).join('  ');
-    ctx.fillText(`普攻: ${Math.max(0, Math.ceil((weaponUntil - now()) / 100) / 10)}s`, rightX, panelY + 50);
-    ctx.fillText(skillSummary, rightX, panelY + 72);
-    ctx.fillText(`切武器: ${Math.max(0, Math.ceil((switchUntil - now()) / 100) / 10)}s  跳跃: ${Math.max(0, Math.ceil((jumpUntil - now()) / 100) / 10)}s`, rightX, panelY + 94);
-    ctx.fillText(`阶段: ${battle.phase}`, rightX, panelY + 116);
+    const skillSummary = skillTimes.map((value, index) => `技${index + 1} ${Math.max(0, Math.ceil((value - now()) / 100) / 10)}s`).join('  ');
+    ctx.fillText(`普攻 ${Math.max(0, Math.ceil((weaponUntil - now()) / 100) / 10)}s`, rightX, panelY + 44);
+    ctx.fillText(skillSummary, rightX, panelY + 62);
+    ctx.fillText(`切武器 ${Math.max(0, Math.ceil((switchUntil - now()) / 100) / 10)}s  跳跃 ${Math.max(0, Math.ceil((jumpUntil - now()) / 100) / 10)}s`, rightX, panelY + 80);
   }
 
   _drawBattleControls() {
@@ -493,6 +499,10 @@ class MiniGameRenderer {
     ctx.beginPath();
     ctx.arc(joystick.cx, joystick.cy, joystick.outerRadius, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.globalAlpha = 0.16;
+    ctx.fillStyle = '#94a3b8';
+    ctx.fill();
+    ctx.globalAlpha = 1;
     ctx.fillStyle = '#1e293b';
     ctx.beginPath();
     ctx.arc(
@@ -510,8 +520,13 @@ class MiniGameRenderer {
       ctx.fillStyle = disabled ? '#475569' : button.color;
       ctx.arc(button.cx, button.cy, button.radius, 0, Math.PI * 2);
       ctx.fill();
+      if (button.emphasis) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 14px sans-serif';
+      ctx.font = button.radius >= 40 ? 'bold 20px sans-serif' : 'bold 12px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(button.label, button.cx, button.cy);
@@ -869,16 +884,16 @@ class MiniGameRenderer {
 
   _getJoystickBounds() {
     return {
-      cx: 94,
-      cy: this.height - 92,
-      outerRadius: 48,
-      knobRadius: 20,
+      cx: 84,
+      cy: this.height - 84,
+      outerRadius: 44,
+      knobRadius: 18,
     };
   }
 
   _getBattleButtons() {
-    const attackX = this.width - 86;
-    const attackY = this.height - 104;
+    const attackX = this.width - 92;
+    const attackY = this.height - 82;
     const weaponUntil = this._battle.cooldowns.weaponUntil || this._battle.cooldowns.attackUntil;
     const jumpUntil = this._battle.cooldowns.jumpUntil || this._battle.cooldowns.dodgeUntil;
     const switchUntil = this._battle.cooldowns.weaponSwitchUntil || 0;
@@ -895,8 +910,9 @@ class MiniGameRenderer {
         label: '攻',
         cx: attackX,
         cy: attackY,
-        radius: 40,
+        radius: 46,
         color: '#dc2626',
+        emphasis: true,
         disabled: () => weaponUntil > now(),
         onPress: () => {
           if (weaponUntil > now()) {
@@ -911,9 +927,9 @@ class MiniGameRenderer {
       {
         id: 'block',
         label: '盾',
-        cx: attackX - 66,
-        cy: attackY - 8,
-        radius: 24,
+        cx: attackX - 82,
+        cy: attackY - 12,
+        radius: 22,
         color: '#0f766e',
         onPress: () => {
           this._input.setActionHeld('block', true);
@@ -925,9 +941,9 @@ class MiniGameRenderer {
       {
         id: 'jump',
         label: '跳',
-        cx: attackX - 112,
-        cy: attackY - 38,
-        radius: 22,
+        cx: attackX - 72,
+        cy: attackY - 74,
+        radius: 20,
         color: '#2563eb',
         disabled: () => jumpUntil > now(),
         onPress: () => {
@@ -942,9 +958,9 @@ class MiniGameRenderer {
       {
         id: 'skill1',
         label: '技1',
-        cx: attackX - 158,
-        cy: attackY - 68,
-        radius: 24,
+        cx: attackX - 134,
+        cy: attackY - 46,
+        radius: 22,
         color: '#7c3aed',
         disabled: () => skillCooldowns.skill1 > now(),
         onPress: () => {
@@ -958,9 +974,9 @@ class MiniGameRenderer {
       {
         id: 'skill2',
         label: '技2',
-        cx: attackX - 204,
-        cy: attackY - 98,
-        radius: 22,
+        cx: attackX - 166,
+        cy: attackY - 94,
+        radius: 21,
         color: '#8b5cf6',
         disabled: () => skillCooldowns.skill2 > now(),
         onPress: () => {
@@ -974,8 +990,8 @@ class MiniGameRenderer {
       {
         id: 'skill3',
         label: '技3',
-        cx: attackX - 250,
-        cy: attackY - 128,
+        cx: attackX - 142,
+        cy: attackY - 144,
         radius: 21,
         color: '#9333ea',
         disabled: () => skillCooldowns.skill3 > now(),
@@ -990,8 +1006,8 @@ class MiniGameRenderer {
       {
         id: 'skill4',
         label: '技4',
-        cx: attackX - 296,
-        cy: attackY - 158,
+        cx: attackX - 90,
+        cy: attackY - 178,
         radius: 20,
         color: '#a855f7',
         disabled: () => skillCooldowns.skill4 > now(),
@@ -1006,8 +1022,8 @@ class MiniGameRenderer {
       {
         id: 'switch_weapon',
         label: '切',
-        cx: attackX - 340,
-        cy: attackY - 188,
+        cx: attackX - 196,
+        cy: attackY - 42,
         radius: 18,
         color: '#f59e0b',
         disabled: () => switchUntil > now(),
@@ -1025,9 +1041,9 @@ class MiniGameRenderer {
   _getArenaRect() {
     return {
       x: 14,
-      y: 84,
+      y: 72,
       w: this.width - 28,
-      h: Math.min(246, Math.max(190, this.height * 0.34)),
+      h: Math.max(150, this.height - 176),
     };
   }
 
@@ -1269,6 +1285,19 @@ class MiniGameRenderer {
     ctx.fillRect(x, y, width, 5);
     ctx.fillStyle = isSelf ? '#34d399' : '#fb7185';
     ctx.fillRect(x, y, width * Math.max(0, ratio), 5);
+  }
+
+  _drawNameplate(x, y, width, label, hpRatio, isSelf) {
+    const ctx = this.ctx;
+    this._roundRect(x, y, width, 22, 8, 'rgba(15, 23, 42, 0.92)');
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, x + width / 2, y + 9);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    this._drawMiniHp(x + 6, y + 14, width - 12, hpRatio, isSelf);
   }
 
   _drawButton(label, x, y, w, h, onPress, radius, fillStyle) {
