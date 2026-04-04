@@ -87,8 +87,15 @@ function getCloudService() {
 }
 
 function hasCloudService() {
-  const service = getCloudService();
-  return Boolean(service) && service !== DEFAULT_CLOUD_SERVICE;
+  return Boolean(getCloudService());
+}
+
+function hasCloudEnvId() {
+  return Boolean(getCloudEnvId());
+}
+
+function hasCloudContainerConfig() {
+  return hasCloudEnvId() && hasCloudService();
 }
 
 function setCloudContainerConfig(envId, service) {
@@ -130,7 +137,7 @@ function getCloudContainerConfig() {
 }
 
 function getTransportMode() {
-  if (hasCloudService()) {
+  if (hasCloudContainerConfig()) {
     return 'cloud-container';
   }
 
@@ -180,8 +187,10 @@ module.exports = {
   hasApiOverride,
   setApiOverride,
   getCloudEnvId,
+  hasCloudEnvId,
   getCloudService,
   hasCloudService,
+  hasCloudContainerConfig,
   setCloudContainerConfig,
   clearCloudContainerConfig,
   getCloudContainerConfig,
