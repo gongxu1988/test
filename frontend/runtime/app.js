@@ -253,8 +253,22 @@ class MiniGameRuntime {
       },
     });
 
-    this._persistSession(response.token, response.user_id || 0);
-    this._log('info', '后端登录成功', { userId: response.user_id || 0 });
+    const token =
+      (response && response.token) ||
+      (response && response.data && response.data.token) ||
+      '';
+    const userId =
+      (response && response.user_id) ||
+      (response && response.data && response.data.user_id) ||
+      0;
+
+    if (!token) {
+      this._log('error', '登录响应未包含 token', response);
+      throw new Error('登录响应未包含 token');
+    }
+
+    this._persistSession(token, userId);
+    this._log('info', '后端登录成功', { userId });
     return response;
   }
 

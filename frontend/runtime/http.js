@@ -33,6 +33,22 @@ function buildUrl(path, query) {
   return `${baseUrl}${buildPath(path, query)}`;
 }
 
+function normalizeResponsePayload(res) {
+  if (!res || typeof res !== 'object') {
+    return res;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(res, 'data')) {
+    const payload = res.data;
+    if (payload && typeof payload === 'object' && Object.prototype.hasOwnProperty.call(payload, 'data')) {
+      return payload.data;
+    }
+    return payload;
+  }
+
+  return res;
+}
+
 function requestViaCloud(options, headers) {
   const wxApi = getWx();
   if (!wxApi || !wxApi.cloud || !wxApi.cloud.callContainer) {
@@ -58,7 +74,7 @@ function requestViaCloud(options, headers) {
       data: options.data,
       success(res) {
         if (res.statusCode >= 200 && res.statusCode < 300) {
-          resolve(res.data);
+          resolve(normalizeResponsePayload(res));
           return;
         }
 
@@ -92,7 +108,7 @@ function requestViaDirectHttp(options, headers) {
       header: headers,
       success(res) {
         if (res.statusCode >= 200 && res.statusCode < 300) {
-          resolve(res.data);
+          resolve(normalizeResponsePayload(res));
           return;
         }
 
@@ -133,6 +149,7 @@ function request(options) {
 }
 
 module.exports = {
+  normalizeResponsePayload,
   request,
   buildPath,
   buildUrl,
