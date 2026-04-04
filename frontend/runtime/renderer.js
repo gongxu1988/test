@@ -892,8 +892,8 @@ class MiniGameRenderer {
   }
 
   _getBattleButtons() {
-    const attackX = this.width - 92;
-    const attackY = this.height - 82;
+    const attackX = this.width - 122;
+    const attackY = this.height - 86;
     const weaponUntil = this._battle.cooldowns.weaponUntil || this._battle.cooldowns.attackUntil;
     const jumpUntil = this._battle.cooldowns.jumpUntil || this._battle.cooldowns.dodgeUntil;
     const switchUntil = this._battle.cooldowns.weaponSwitchUntil || 0;
@@ -910,7 +910,7 @@ class MiniGameRenderer {
         label: '攻',
         cx: attackX,
         cy: attackY,
-        radius: 46,
+        radius: 42,
         color: '#dc2626',
         emphasis: true,
         disabled: () => weaponUntil > now(),
@@ -926,43 +926,11 @@ class MiniGameRenderer {
         },
       },
       {
-        id: 'block',
-        label: '盾',
-        cx: attackX - 58,
-        cy: attackY - 54,
-        radius: 22,
-        color: '#0f766e',
-        onPress: () => {
-          this._input.setActionHeld('block', true);
-        },
-        onRelease: () => {
-          this._input.setActionHeld('block', false);
-        },
-      },
-      {
-        id: 'jump',
-        label: '跳',
-        cx: attackX - 114,
-        cy: attackY - 18,
-        radius: 20,
-        color: '#2563eb',
-        disabled: () => jumpUntil > now(),
-        onPress: () => {
-          if (jumpUntil > now()) {
-            return;
-          }
-          const until = now() + 1000;
-          this._battle.cooldowns.jumpUntil = until;
-          this._previewLocalAction('jump', '跳');
-          this._input.triggerAction('jump');
-        },
-      },
-      {
         id: 'skill1',
         label: '技1',
-        cx: attackX - 128,
-        cy: attackY - 82,
-        radius: 18,
+        cx: attackX - 62,
+        cy: attackY - 66,
+        radius: 16,
         color: '#7c3aed',
         disabled: () => skillCooldowns.skill1 > now(),
         onPress: () => {
@@ -977,9 +945,9 @@ class MiniGameRenderer {
       {
         id: 'skill2',
         label: '技2',
-        cx: attackX - 170,
-        cy: attackY - 54,
-        radius: 18,
+        cx: attackX - 94,
+        cy: attackY - 104,
+        radius: 16,
         color: '#8b5cf6',
         disabled: () => skillCooldowns.skill2 > now(),
         onPress: () => {
@@ -994,9 +962,9 @@ class MiniGameRenderer {
       {
         id: 'skill3',
         label: '技3',
-        cx: attackX - 184,
-        cy: attackY - 6,
-        radius: 18,
+        cx: attackX - 94,
+        cy: attackY - 28,
+        radius: 16,
         color: '#9333ea',
         disabled: () => skillCooldowns.skill3 > now(),
         onPress: () => {
@@ -1011,9 +979,9 @@ class MiniGameRenderer {
       {
         id: 'skill4',
         label: '技4',
-        cx: attackX - 156,
-        cy: attackY + 40,
-        radius: 18,
+        cx: attackX - 126,
+        cy: attackY - 66,
+        radius: 16,
         color: '#a855f7',
         disabled: () => skillCooldowns.skill4 > now(),
         onPress: () => {
@@ -1028,9 +996,9 @@ class MiniGameRenderer {
       {
         id: 'switch_weapon',
         label: '切',
-        cx: attackX - 108,
-        cy: attackY + 50,
-        radius: 19,
+        cx: attackX + 54,
+        cy: attackY - 46,
+        radius: 18,
         color: '#f59e0b',
         disabled: () => switchUntil > now(),
         onPress: () => {
@@ -1040,6 +1008,39 @@ class MiniGameRenderer {
           this._battle.cooldowns.weaponSwitchUntil = now() + 450;
           this._previewLocalAction('switch_weapon', '切换');
           this._input.triggerAction('switch_weapon');
+        },
+      },
+      {
+        id: 'jump',
+        label: '跳',
+        cx: attackX + 54,
+        cy: attackY,
+        radius: 18,
+        color: '#2563eb',
+        disabled: () => jumpUntil > now(),
+        onPress: () => {
+          if (jumpUntil > now()) {
+            return;
+          }
+          const until = now() + 1000;
+          this._battle.cooldowns.jumpUntil = until;
+          this._previewLocalAction('jump', '跳');
+          this._input.triggerAction('jump');
+        },
+      },
+      {
+        id: 'block',
+        label: '盾',
+        cx: attackX + 54,
+        cy: attackY + 46,
+        radius: 18,
+        color: '#0f766e',
+        onPress: () => {
+          this._previewLocalAction('block', '盾');
+          this._input.setActionHeld('block', true);
+        },
+        onRelease: () => {
+          this._input.setActionHeld('block', false);
         },
       },
     ];
@@ -1060,11 +1061,12 @@ class MiniGameRenderer {
     const mapHeight = fpToFloat(startData.map_height || GameConfig.MAP_HEIGHT);
     const horizontalRatio = fpToFloat(posX) / mapWidth;
     const laneRatio = fpToFloat(posY) / mapHeight;
-    const groundY = arena.y + arena.h - 34;
-    const laneLift = (laneRatio - 0.5) * 34;
+    const paddingTop = 74;
+    const paddingBottom = 36;
+    const usableHeight = Math.max(40, arena.h - paddingTop - paddingBottom);
     return {
       x: arena.x + horizontalRatio * arena.w,
-      y: groundY - laneLift,
+      y: arena.y + paddingTop + (1 - laneRatio) * usableHeight,
     };
   }
 
@@ -1315,11 +1317,24 @@ class MiniGameRenderer {
     if (!entity) {
       return;
     }
+    if (typeof entity.applyInput === 'function') {
+      if (actionKind === 'switch_weapon') {
+        entity.applyInput({ move_x: 0, move_y: 0, actions: ['switch_weapon'] }, this._battle.world.logicFrame || 0);
+      } else if (actionKind === 'jump') {
+        entity.applyInput({ move_x: this._input.moveX, move_y: this._input.moveY, actions: ['jump'] }, this._battle.world.logicFrame || 0);
+      } else if (actionKind === 'block') {
+        entity.applyInput({ move_x: 0, move_y: 0, actions: ['block'] }, this._battle.world.logicFrame || 0);
+      } else if (actionKind === 'weapon' || actionKind.indexOf('skill') === 0) {
+        entity.applyInput({ move_x: 0, move_y: 0, actions: [actionKind] }, this._battle.world.logicFrame || 0);
+      }
+    }
     const effectType =
       actionKind === 'weapon'
         ? 'weaponCast'
         : actionKind === 'jump'
           ? 'jumpRing'
+          : actionKind === 'block'
+            ? 'shieldGuard'
           : actionKind === 'switch_weapon'
             ? 'counterBurst'
             : 'skillCast';

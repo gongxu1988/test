@@ -98,18 +98,18 @@ test('battle buttons expose large attack button and staggered side actions', () 
 
   assert.deepEqual(
     buttons.map((button) => button.id),
-    ['weapon', 'block', 'jump', 'skill1', 'skill2', 'skill3', 'skill4', 'switch_weapon']
+    ['weapon', 'skill1', 'skill2', 'skill3', 'skill4', 'switch_weapon', 'jump', 'block']
   );
 
   buttons[0].onPress();
+  buttons[6].onPress();
+  buttons[1].onPress();
   buttons[2].onPress();
   buttons[3].onPress();
   buttons[4].onPress();
   buttons[5].onPress();
-  buttons[6].onPress();
   buttons[7].onPress();
-  buttons[1].onPress();
-  buttons[1].onRelease();
+  buttons[7].onRelease();
 
   assert.deepEqual(actions, ['weapon', 'jump', 'skill1', 'skill2', 'skill3', 'skill4', 'switch_weapon']);
   assert.deepEqual(held, [
@@ -118,7 +118,7 @@ test('battle buttons expose large attack button and staggered side actions', () 
   ]);
   assert.ok(buttons[0].radius > buttons[1].radius);
   assert.ok(buttons[3].cy < buttons[0].cy);
-  assert.ok(buttons[7].cx > buttons[5].cx);
+  assert.ok(buttons[5].cx > buttons[0].cx);
 });
 
 test('battle touch handling triggers manual skills and releases held block', () => {
@@ -139,14 +139,14 @@ test('battle touch handling triggers manual skills and releases held block', () 
   const buttons = renderer._getBattleButtons();
 
   assert.equal(renderer._tryHandleBattleTouchStart(11, buttons[0].cx, buttons[0].cy), true);
-  assert.equal(renderer._tryHandleBattleTouchStart(13, buttons[2].cx, buttons[2].cy), true);
-  assert.equal(renderer._tryHandleBattleTouchStart(14, buttons[3].cx, buttons[3].cy), true);
-  assert.equal(renderer._tryHandleBattleTouchStart(15, buttons[4].cx, buttons[4].cy), true);
-  assert.equal(renderer._tryHandleBattleTouchStart(16, buttons[5].cx, buttons[5].cy), true);
-  assert.equal(renderer._tryHandleBattleTouchStart(17, buttons[6].cx, buttons[6].cy), true);
+  assert.equal(renderer._tryHandleBattleTouchStart(12, buttons[6].cx, buttons[6].cy), true);
+  assert.equal(renderer._tryHandleBattleTouchStart(13, buttons[1].cx, buttons[1].cy), true);
+  assert.equal(renderer._tryHandleBattleTouchStart(14, buttons[2].cx, buttons[2].cy), true);
+  assert.equal(renderer._tryHandleBattleTouchStart(15, buttons[3].cx, buttons[3].cy), true);
+  assert.equal(renderer._tryHandleBattleTouchStart(16, buttons[4].cx, buttons[4].cy), true);
+  assert.equal(renderer._tryHandleBattleTouchStart(17, buttons[5].cx, buttons[5].cy), true);
   assert.equal(renderer._tryHandleBattleTouchStart(18, buttons[7].cx, buttons[7].cy), true);
-  assert.equal(renderer._tryHandleBattleTouchStart(19, buttons[1].cx, buttons[1].cy), true);
-  assert.equal(renderer._blockTouchId, 19);
+  assert.equal(renderer._blockTouchId, 18);
 
   renderer.buttons = buttons.map((button) => ({
     id: button.id,
@@ -157,7 +157,7 @@ test('battle touch handling triggers manual skills and releases held block', () 
     onRelease: button.onRelease,
   }));
   renderer._handleTouchEnd({
-    changedTouches: [{ identifier: 19, clientX: buttons[1].cx, clientY: buttons[1].cy }],
+    changedTouches: [{ identifier: 18, clientX: buttons[7].cx, clientY: buttons[7].cy }],
   });
 
   assert.deepEqual(actions, ['weapon', 'jump', 'skill1', 'skill2', 'skill3', 'skill4', 'switch_weapon']);
@@ -236,4 +236,14 @@ test('battle HUD, effects and teardown track role skill and shield-counter state
   assert.equal(renderer._joystickTouchId, null);
   assert.deepEqual(renderer._joystickVector, { x: 0, y: 0 });
   assert.equal(runtime.resetGameStateCalled, 1);
+});
+
+test('arena mapping uses broad vertical range for movement', () => {
+  const { renderer } = createRenderer();
+  renderer._battle.startData = { map_width: fpFromInt(1280), map_height: fpFromInt(360) };
+  const arena = renderer._getArenaRect();
+  const top = renderer._mapToArena(fpFromInt(100), fpFromInt(360), arena);
+  const bottom = renderer._mapToArena(fpFromInt(100), 0, arena);
+
+  assert.ok(bottom.y - top.y > 180);
 });
