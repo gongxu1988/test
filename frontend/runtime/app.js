@@ -16,8 +16,10 @@ class MiniGameRuntime {
   constructor() {
     this.state = {
       bootPhase: 'idle',
+      transportMode: config.getTransportMode(),
       apiBaseUrl: config.getApiBaseUrl(),
       wsBaseUrl: config.getWebSocketBaseUrl(),
+      cloudContainer: config.getCloudContainerConfig(),
       session: {
         token: '',
         userId: 0,
@@ -54,9 +56,13 @@ class MiniGameRuntime {
       throw new Error('当前环境缺少 wx 对象，无法启动小游戏 runtime');
     }
 
+    this._initCloud();
+
     this._log('info', '原生小游戏 runtime 启动', {
+      transportMode: this.state.transportMode,
       apiBaseUrl: this.state.apiBaseUrl,
       wsBaseUrl: this.state.wsBaseUrl,
+      cloudContainer: this.state.cloudContainer,
     });
 
     try {
@@ -65,7 +71,11 @@ class MiniGameRuntime {
       this._log('warn', '设置常亮屏失败', { error: error.message });
     }
 
-    if (!config.isCloudConfigured() && !config.hasApiOverride()) {
+    if (this.state.transportMode === 'cloud-container') {
+      this._log('info', '当前使用 wx.cloud 云调用链路，无需域名白名单', {
+        cloudContainer: this.state.cloudContainer,
+      });
+    } else if (!config.isCloudConfigured() && !config.hasApiOverride()) {
       this._log('warn', '云托管域名未配置，当前回退到本地开发地址', {
         fallback: this.state.apiBaseUrl,
       });
@@ -117,8 +127,30 @@ class MiniGameRuntime {
   }
 
   _refreshConfig() {
+    this.state.transportMode = config.getTransportMode();
     this.state.apiBaseUrl = config.getApiBaseUrl();
     this.state.wsBaseUrl = config.getWebSocketBaseUrl();
+    this.state.cloudContainer = config.getCloudContainerConfig();
+  }
+
+  _initCloud() {
+    const wxApi = getWx();
+    if (!wxApi || !wxApi.cloud || !wxApi.cloud.init) {
+      if (this.state.transportMode === 'cloud-container') {
+        this._log('warn', '已配置云调用，但当前环境不支持 wx.cloud，调用可能失败');
+      }
+      return;
+    }
+
+    try {
+      wxApi.cloud.init({
+        env: this.state.cloudContainer.envId || undefined,
+        traceUser: true,
+      });
+      this._log('info', 'wx.cloud 初始化完成', this.state.cloudContainer);
+    } catch (error) {
+      this._log('warn', 'wx.cloud 初始化失败', { error: error.message });
+    }
   }
 
   _restoreSession() {
@@ -339,8 +371,10 @@ class MiniGameRuntime {
 
   setApiBaseUrl(url) {
     const normalized = config.setApiOverride(url);
+    this.disconnectSocket();
     this._refreshConfig();
     this._log('info', '已更新 API 地址覆盖配置', {
+      transportMode: this.state.transportMode,
       apiBaseUrl: normalized || this.state.apiBaseUrl,
       wsBaseUrl: this.state.wsBaseUrl,
     });
@@ -349,10 +383,36 @@ class MiniGameRuntime {
 
   clearApiBaseUrlOverride() {
     config.setApiOverride('');
+    this.disconnectSocket();
     this._refreshConfig();
     this._log('info', '已清除 API 地址覆盖配置', {
+      transportMode: this.state.transportMode,
       apiBaseUrl: this.state.apiBaseUrl,
       wsBaseUrl: this.state.wsBaseUrl,
+    });
+    return this.snapshot();
+  }
+
+  setCloudContainerConfig(envId, service) {
+    config.setCloudContainerConfig(envId, service);
+    this.disconnectSocket();
+    this._refreshConfig();
+    this._initCloud();
+    this._log('info', '已更新云调用配置', {
+      transportMode: this.state.transportMode,
+      cloudContainer: this.state.cloudContainer,
+    });
+    return this.snapshot();
+  }
+
+  clearCloudContainerConfig() {
+    config.clearCloudContainerConfig();
+    this.disconnectSocket();
+    this._refreshConfig();
+    this._initCloud();
+    this._log('info', '已清除云调用配置', {
+      transportMode: this.state.transportMode,
+      cloudContainer: this.state.cloudContainer,
     });
     return this.snapshot();
   }

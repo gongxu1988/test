@@ -137,9 +137,9 @@ human_verification:
 
 ### 2. 前端微信小游戏部署验证
 
-**Test:** 将 `ServerConfig.PROD_API_URL` 中的 `REPLACE_WITH_CLOUD_DOMAIN` 替换为实际云托管环境 ID，确认 `frontend/game.json`、`frontend/game.js` 存在后，使用微信开发者工具打开 `frontend/` 并上传小游戏
-**Expected:** 小游戏在微信客户端中正常加载，标准入口文件可被识别，HttpManager 自动使用 HTTPS 云托管地址
-**Why human:** 需要微信开发者工具、AppID 配置、域名白名单设置
+**Test:** 在小游戏端配置 `wx.cloud.callContainer` / `wx.cloud.connectContainer` 所需的云环境 ID 与服务名，确认 `frontend/game.json`、`frontend/game.js` 存在后，使用微信开发者工具打开 `frontend/` 并上传小游戏
+**Expected:** 小游戏在微信客户端中正常加载，云调用链路可直达云托管服务，且无需额外配置公网域名白名单
+**Why human:** 需要微信开发者工具、AppID 配置、真实云托管环境与服务名
 
 ### 3. 端到端核心流程验证
 

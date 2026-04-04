@@ -21,21 +21,15 @@ class MiniGameSocket {
       return this._connectPromise;
     }
 
-    const wxApi = getWx();
-    if (!wxApi || !wxApi.connectSocket) {
-      return Promise.reject(new Error('wx.connectSocket 不可用'));
-    }
-
-    const baseUrl = config.getWebSocketBaseUrl();
-    const socketUrl = `${baseUrl}${this._path}?token=${encodeURIComponent(this._token)}`;
-
     this._connectPromise = new Promise((resolve, reject) => {
       let settled = false;
 
-      this._socketTask = wxApi.connectSocket({
-        url: socketUrl,
-        timeout: 8000,
-      });
+      try {
+        this._socketTask = this._createSocketTask();
+      } catch (error) {
+        reject(error);
+        return;
+      }
 
       this._onStatus('connecting');
 
@@ -72,6 +66,40 @@ class MiniGameSocket {
     });
 
     return this._connectPromise;
+  }
+
+  _createSocketTask() {
+    const wxApi = getWx();
+    if (!wxApi) {
+      throw new Error('缺少 wx 对象');
+    }
+
+    const socketPath = `${this._path}?token=${encodeURIComponent(this._token)}`;
+    if (config.getTransportMode() === 'cloud-container') {
+      if (!wxApi.cloud || !wxApi.cloud.connectContainer) {
+        throw new Error('wx.cloud.connectContainer 不可用');
+      }
+
+      const cloudConfig = config.getCloudContainerConfig();
+      return wxApi.cloud.connectContainer({
+        config: {
+          env: cloudConfig.envId || undefined,
+        },
+        service: cloudConfig.service,
+        path: socketPath,
+      });
+    }
+
+    if (!wxApi.connectSocket) {
+      throw new Error('wx.connectSocket 不可用');
+    }
+
+    const baseUrl = config.getWebSocketBaseUrl();
+    const socketUrl = `${baseUrl}${socketPath}`;
+    return wxApi.connectSocket({
+      url: socketUrl,
+      timeout: 8000,
+    });
   }
 
   send(payload) {

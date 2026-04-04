@@ -224,11 +224,11 @@ func HandleHealth(w http.ResponseWriter, r *http.Request) {
 **How to avoid:** 确保 `setBaseUrl` 始终传入完整的 HTTP URL（含协议）
 **Warning signs:** WebSocket 连接失败，控制台报 URL 格式错误
 
-### Pitfall 7: wx.cloud.callContainer 与 XMLHttpRequest 不兼容
-**What goes wrong:** 若未来想切换到微信云调用 API（`wx.cloud.callContainer`），当前的 `HttpManager`（基于 XMLHttpRequest）需要完全重写
-**Why it happens:** `wx.cloud.callContainer` 是微信 SDK 专有 API，返回格式不同于 XMLHttpRequest
-**How to avoid:** MVP 阶段使用默认域名直连（D-04），后续如需迁移到云调用需单独规划
-**Warning signs:** 这是架构约束，不是运行时错误
+### Pitfall 7: 公网直连与云调用混用导致配置判断错误
+**What goes wrong:** 若继续沿用 `XMLHttpRequest` / `wx.request` 直连公网域名，就仍然要维护 HTTPS 域名与白名单；若改为 `wx.cloud.callContainer`，则现有 HTTP 抽象层需要适配微信云调用返回结构
+**Why it happens:** `wx.cloud.callContainer` 是微信 SDK 专有 API，返回结构与 `XMLHttpRequest` / `wx.request` 不同，但它可以绕过公网域名白名单要求
+**How to avoid:** 优先在小游戏环境使用 `wx.cloud.callContainer` / `wx.cloud.connectContainer`；仅在本地调试或临时回退时使用公网直连
+**Warning signs:** 运行时仍在请求公网域名，且后台要求手工配置白名单
 
 ## Code Examples
 
@@ -361,7 +361,7 @@ func (c *Config) validate() {
 | 小程序 `wx.connectSocket` | `wx.cloud.connectContainer` 云 WS | 基础库 2.21.1+ | 与 callContainer 一致的优势 |
 | 手动 `go build` + SCP | Docker 容器化 + 云托管流水线 | 微信云托管推出后 | 标准化部署，可复现环境 |
 
-**注意：** 本项目因已有 JWT 认证体系和 XMLHttpRequest 通信层（Phase 03 决策），MVP 阶段继续使用默认域名直连。后续优化可考虑迁移到 `wx.cloud.callContainer`/`connectContainer`。
+**注意：** 若前端改为 `wx.cloud.callContainer` / `wx.cloud.connectContainer`，则小游戏侧无需再配置公网域名白名单；只有继续使用 `wx.request` / `wx.connectSocket` 直连云托管默认域名时，才需要域名白名单。
 
 ## Open Questions
 

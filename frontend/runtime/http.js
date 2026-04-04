@@ -23,33 +23,70 @@ function encodeQuery(query) {
   return parts.length > 0 ? `?${parts.join('&')}` : '';
 }
 
-function buildUrl(path, query) {
-  const baseUrl = config.getApiBaseUrl();
+function buildPath(path, query) {
   const normalizedPath = path.charAt(0) === '/' ? path : `/${path}`;
-  return `${baseUrl}${normalizedPath}${encodeQuery(query)}`;
+  return `${normalizedPath}${encodeQuery(query)}`;
 }
 
-function request(options) {
+function buildUrl(path, query) {
+  const baseUrl = config.getApiBaseUrl();
+  return `${baseUrl}${buildPath(path, query)}`;
+}
+
+function requestViaCloud(options, headers) {
+  const wxApi = getWx();
+  if (!wxApi || !wxApi.cloud || !wxApi.cloud.callContainer) {
+    return Promise.reject(new Error('wx.cloud.callContainer 不可用'));
+  }
+
+  const cloudConfig = config.getCloudContainerConfig();
+
+  return new Promise((resolve, reject) => {
+    wxApi.cloud.callContainer({
+      config: {
+        env: cloudConfig.envId || undefined,
+      },
+      path: buildPath(options.path, options.query),
+      method: options.method || 'GET',
+      header: Object.assign(
+        {
+          'X-WX-SERVICE': cloudConfig.service,
+          'Content-Type': 'application/json',
+        },
+        headers
+      ),
+      data: options.data,
+      success(res) {
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          resolve(res.data);
+          return;
+        }
+
+        const message =
+          (res.data && (res.data.error || res.data.message)) ||
+          `HTTP ${res.statusCode}`;
+        const error = new Error(message);
+        error.statusCode = res.statusCode;
+        error.response = res.data;
+        reject(error);
+      },
+      fail(err) {
+        reject(new Error((err && err.errMsg) || '云调用失败'));
+      },
+    });
+  });
+}
+
+function requestViaDirectHttp(options, headers) {
   const wxApi = getWx();
   if (!wxApi || !wxApi.request) {
     return Promise.reject(new Error('wx.request 不可用'));
   }
 
-  const method = options.method || 'GET';
-  const token = options.token || '';
-  const headers = Object.assign(
-    { 'Content-Type': 'application/json' },
-    options.headers || {}
-  );
-
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-
   return new Promise((resolve, reject) => {
     wxApi.request({
       url: buildUrl(options.path, options.query),
-      method,
+      method: options.method,
       data: options.data,
       timeout: options.timeout || 8000,
       header: headers,
@@ -74,7 +111,29 @@ function request(options) {
   });
 }
 
+function request(options) {
+  const method = options.method || 'GET';
+  const token = options.token || '';
+  const headers = Object.assign(
+    { 'Content-Type': 'application/json' },
+    options.headers || {}
+  );
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const normalizedOptions = Object.assign({}, options, { method });
+
+  if (config.getTransportMode() === 'cloud-container') {
+    return requestViaCloud(normalizedOptions, headers);
+  }
+
+  return requestViaDirectHttp(normalizedOptions, headers);
+}
+
 module.exports = {
   request,
+  buildPath,
   buildUrl,
 };

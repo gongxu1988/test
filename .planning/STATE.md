@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: Milestone complete
-last_updated: "2026-04-04T02:54:49Z"
+last_updated: "2026-04-04T03:16:26Z"
 progress:
   total_phases: 5
   completed_phases: 3
@@ -56,7 +56,7 @@ progress:
 22. [Phase 05-01] validate() 使用 log.Fatalf 在启动时对缺失必填配置快速失败
 23. [Phase 05-01] 容器配置: 0.25CPU/0.5GB/固定1实例, Asia/Shanghai时区, multi-stage alpine构建
 24. [Quick 260404-ep0] 为 `frontend` 补齐最小微信小游戏入口文件 `game.json` / `game.js`，纠正此前“入口文件非必需”的错误判断
-25. [Quick 260404-exj] `game.js` 直接加载原生 JS runtime，提供健康检查、微信登录、房间列表、WebSocket 与 Bearer Token 房间接口链路
+25. [Quick 260404-exj] `game.js` 直接加载原生 JS runtime，优先使用 `wx.cloud.callContainer` / `wx.cloud.connectContainer`，并保留 Bearer Token 房间接口链路
 
 ## 已完成的步骤
 

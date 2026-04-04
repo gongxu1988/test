@@ -8,7 +8,7 @@
 ## 完成内容
 
 - 将 [game.js](/Users/gongxu/work/claude/frontend/game.js) 从占位壳替换为真实启动入口，直接加载 `frontend/runtime/` 下的原生小游戏 JS runtime
-- 新增纯 JS 运行时模块，覆盖健康检查、微信登录、后端登录、房间列表拉取、WebSocket 连接与 `runtime_ping` 回显验证
+- 新增纯 JS 运行时模块，优先走 `wx.cloud.callContainer` / `wx.cloud.connectContainer`，覆盖健康检查、微信登录、后端登录、房间列表拉取、WebSocket 连接与 `runtime_ping` 回显验证
 - 为后端房间相关 REST API 增加 Bearer Token 鉴权中间件，保证小游戏登录后能继续走创建/加入/离开/开始游戏链路
 
 ## 调试入口
@@ -17,6 +17,7 @@
 - `GameGlobal.__MINI_RUNTIME__.refreshRooms()`：手动刷新房间列表
 - `GameGlobal.__MINI_RUNTIME__.createRoom('测试房间', 2)`：创建房间
 - `GameGlobal.__MINI_RUNTIME__.joinRoom(roomId)`：加入房间
+- `GameGlobal.__MINI_RUNTIME__.setCloudContainerConfig(envId, serviceName)`：配置云调用环境 ID 与服务名
 - `GameGlobal.__MINI_RUNTIME__.setApiBaseUrl('http://127.0.0.1:8080')`：覆盖 API 地址
 
 ## 验证

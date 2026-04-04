@@ -1,11 +1,15 @@
 'use strict';
 
 const API_OVERRIDE_KEY = 'mini_runtime_api_base_url';
+const CLOUD_ENV_ID_KEY = 'mini_runtime_cloud_env_id';
+const CLOUD_SERVICE_KEY = 'mini_runtime_cloud_service';
 const SESSION_TOKEN_KEY = 'mini_runtime_token';
 const SESSION_USER_ID_KEY = 'mini_runtime_user_id';
 
 const PROD_API_URL = 'https://REPLACE_WITH_CLOUD_DOMAIN.ap-shanghai.run.tcloudbase.com';
 const DEV_API_URL = 'http://127.0.0.1:8080';
+const DEFAULT_CLOUD_ENV_ID = '';
+const DEFAULT_CLOUD_SERVICE = 'REPLACE_WITH_CLOUD_SERVICE';
 
 function getWx() {
   return typeof wx !== 'undefined' ? wx : null;
@@ -74,6 +78,69 @@ function setApiOverride(url) {
   return normalized;
 }
 
+function getCloudEnvId() {
+  return String(readStorage(CLOUD_ENV_ID_KEY) || DEFAULT_CLOUD_ENV_ID).trim();
+}
+
+function getCloudService() {
+  return String(readStorage(CLOUD_SERVICE_KEY) || DEFAULT_CLOUD_SERVICE).trim();
+}
+
+function hasCloudService() {
+  const service = getCloudService();
+  return Boolean(service) && service !== DEFAULT_CLOUD_SERVICE;
+}
+
+function setCloudContainerConfig(envId, service) {
+  const normalizedEnvId = String(envId || '').trim();
+  const normalizedService = String(service || '').trim();
+
+  if (normalizedEnvId) {
+    writeStorage(CLOUD_ENV_ID_KEY, normalizedEnvId);
+  } else {
+    removeStorage(CLOUD_ENV_ID_KEY);
+  }
+
+  if (normalizedService) {
+    writeStorage(CLOUD_SERVICE_KEY, normalizedService);
+  } else {
+    removeStorage(CLOUD_SERVICE_KEY);
+  }
+
+  return {
+    envId: getCloudEnvId(),
+    service: getCloudService(),
+  };
+}
+
+function clearCloudContainerConfig() {
+  removeStorage(CLOUD_ENV_ID_KEY);
+  removeStorage(CLOUD_SERVICE_KEY);
+  return {
+    envId: getCloudEnvId(),
+    service: getCloudService(),
+  };
+}
+
+function getCloudContainerConfig() {
+  return {
+    envId: getCloudEnvId(),
+    service: getCloudService(),
+  };
+}
+
+function getTransportMode() {
+  if (hasApiOverride()) {
+    return 'direct-http';
+  }
+
+  if (hasCloudService()) {
+    return 'cloud-container';
+  }
+
+  return 'direct-http';
+}
+
 function isCloudConfigured() {
   return PROD_API_URL.indexOf('REPLACE_WITH_CLOUD_DOMAIN') === -1;
 }
@@ -97,15 +164,26 @@ function getWebSocketBaseUrl() {
 
 module.exports = {
   API_OVERRIDE_KEY,
+  CLOUD_ENV_ID_KEY,
+  CLOUD_SERVICE_KEY,
   SESSION_TOKEN_KEY,
   SESSION_USER_ID_KEY,
   PROD_API_URL,
   DEV_API_URL,
+  DEFAULT_CLOUD_ENV_ID,
+  DEFAULT_CLOUD_SERVICE,
   readStorage,
   writeStorage,
   removeStorage,
   hasApiOverride,
   setApiOverride,
+  getCloudEnvId,
+  getCloudService,
+  hasCloudService,
+  setCloudContainerConfig,
+  clearCloudContainerConfig,
+  getCloudContainerConfig,
+  getTransportMode,
   isCloudConfigured,
   getApiBaseUrl,
   getWebSocketBaseUrl,

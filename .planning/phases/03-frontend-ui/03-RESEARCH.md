@@ -589,7 +589,7 @@ interface RoomResponse {
 | 不支持 WebView | — | 不影响 |
 | iOS 内存限制 | 1-1.4GB | 需关注资源释放 |
 | HTTPS 要求 | 必须 | API 服务器需配置 SSL |
-| 域名白名单 | 必须配置 | 微信后台需添加服务器域名 |
+| 域名白名单 | 仅公网直连模式必需 | 使用 `wx.cloud.callContainer` / `connectContainer` 时可免配置，使用 `wx.request` / `wx.connectSocket` 公网直连时仍需配置 |
 
 ## Sources
 
