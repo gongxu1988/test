@@ -75,9 +75,9 @@ class MiniGameRuntime {
       this._log('info', '当前使用 wx.cloud 云调用链路，无需域名白名单', {
         cloudContainer: this.state.cloudContainer,
       });
-    } else if (!config.isCloudConfigured() && !config.hasApiOverride()) {
-      this._log('warn', '云托管域名未配置，当前回退到本地开发地址', {
-        fallback: this.state.apiBaseUrl,
+    } else if (config.hasApiOverride()) {
+      this._log('warn', '当前未走云调用，正在使用显式覆盖地址', {
+        apiBaseUrl: this.state.apiBaseUrl,
       });
     }
 

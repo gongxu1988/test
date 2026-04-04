@@ -130,12 +130,12 @@ function getCloudContainerConfig() {
 }
 
 function getTransportMode() {
-  if (hasApiOverride()) {
-    return 'direct-http';
-  }
-
   if (hasCloudService()) {
     return 'cloud-container';
+  }
+
+  if (hasApiOverride()) {
+    return 'direct-http';
   }
 
   return 'direct-http';
@@ -146,15 +146,17 @@ function isCloudConfigured() {
 }
 
 function getApiBaseUrl() {
+  if (getTransportMode() === 'cloud-container') {
+    if (isCloudConfigured()) {
+      return normalizeBaseUrl(PROD_API_URL);
+    }
+    return '';
+  }
+
   const override = getApiOverride();
   if (override) {
     return override;
   }
-
-  if (isCloudConfigured()) {
-    return normalizeBaseUrl(PROD_API_URL);
-  }
-
   return normalizeBaseUrl(DEV_API_URL);
 }
 
