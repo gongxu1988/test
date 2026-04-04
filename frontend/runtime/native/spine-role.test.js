@@ -91,3 +91,39 @@ test('animation spec exposes airborne offset and non-looping weapon clips', () =
   assert.equal(activeSpec.name, 'weaponskill05_123');
   assert.equal(activeSpec.loop, false);
 });
+
+test('animation clip stays fixed across attack phases for a weapon action', () => {
+  const resolved = resolveAnimationCatalog(
+    new Set(['idle', 'weaponskill07_1', 'weaponskill07_2', 'weaponskill07_3']),
+    config.getRoleSpineAnimationAliases()
+  );
+  const instance = { attackVariantIndex: -1 };
+  const attack = {
+    animationClip: ['weaponskill07_1'],
+    animationPhases: {
+      startup: ['weaponskill07_1'],
+      active: ['weaponskill07_2'],
+      recovery: ['weaponskill07_3'],
+    },
+  };
+
+  const startupSpec = getEntityAnimationSpec({
+    state: 'attack_startup',
+    currentActionKind: 'weapon',
+    currentAttack: attack,
+  }, resolved, instance);
+  const activeSpec = getEntityAnimationSpec({
+    state: 'attack_active',
+    currentActionKind: 'weapon',
+    currentAttack: attack,
+  }, resolved, instance);
+  const recoverySpec = getEntityAnimationSpec({
+    state: 'attack_recovery',
+    currentActionKind: 'weapon',
+    currentAttack: attack,
+  }, resolved, instance);
+
+  assert.equal(startupSpec.name, 'weaponskill07_1');
+  assert.equal(activeSpec.name, 'weaponskill07_1');
+  assert.equal(recoverySpec.name, 'weaponskill07_1');
+});

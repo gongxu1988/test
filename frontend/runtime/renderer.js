@@ -38,6 +38,7 @@ class MiniGameRenderer {
     this._entityEffectCache = new Map();
     this._camera = {
       centerX: 0,
+      centerY: 0,
       viewWidth: 0,
       viewHeight: 0,
       mapWidth: 0,
@@ -387,7 +388,6 @@ class MiniGameRenderer {
       }
       this._teardownBattle();
     }, 8, '#334155');
-    this._drawMiniMap(arena);
 
     ctx.fillStyle = '#08111f';
     ctx.fillRect(arena.x, arena.y, arena.w, arena.h);
@@ -458,6 +458,7 @@ class MiniGameRenderer {
     }
 
     this._drawBattleEffects(arena);
+    this._drawMiniMap(arena);
 
     battle.damageTexts.forEach((item) => {
       const life = Math.max(0, item.until - now());
@@ -478,7 +479,7 @@ class MiniGameRenderer {
     const ctx = this.ctx;
     const panelW = Math.min(220, Math.max(156, this.width * 0.24));
     const panelH = 58;
-    const panelY = this.height - panelH - 12;
+    const panelY = this.height - panelH - 34;
     this._drawCard(14, panelY, panelW, panelH, 'rgba(19, 37, 61, 0.88)');
     ctx.fillStyle = '#f8fafc';
     ctx.font = 'bold 12px sans-serif';
@@ -737,6 +738,7 @@ class MiniGameRenderer {
     this._entityEffectCache.clear();
     this._camera = {
       centerX: 0,
+      centerY: 0,
       viewWidth: 0,
       viewHeight: 0,
       mapWidth: 0,
@@ -775,6 +777,7 @@ class MiniGameRenderer {
     this._entityEffectCache.clear();
     this._camera = {
       centerX: 0,
+      centerY: 0,
       viewWidth: 0,
       viewHeight: 0,
       mapWidth: 0,
@@ -914,15 +917,15 @@ class MiniGameRenderer {
   _getJoystickBounds() {
     return {
       cx: 72,
-      cy: this.height - 68,
+      cy: this.height - 92,
       outerRadius: 38,
       knobRadius: 15,
     };
   }
 
   _getBattleButtons() {
-    const attackX = this.width - 66;
-    const attackY = this.height - 68;
+    const attackX = this.width - 92;
+    const attackY = this.height - 108;
     const weaponUntil = this._battle.cooldowns.weaponUntil || this._battle.cooldowns.attackUntil;
     const jumpUntil = this._battle.cooldowns.jumpUntil || this._battle.cooldowns.dodgeUntil;
     const switchUntil = this._battle.cooldowns.weaponSwitchUntil || 0;
@@ -957,8 +960,8 @@ class MiniGameRenderer {
       {
         id: 'skill1',
         label: '技1',
-        cx: attackX - 28,
-        cy: attackY - 44,
+        cx: attackX - 26,
+        cy: attackY - 30,
         radius: 12,
         color: '#7c3aed',
         disabled: () => skillCooldowns.skill1 > now(),
@@ -974,8 +977,8 @@ class MiniGameRenderer {
       {
         id: 'skill2',
         label: '技2',
-        cx: attackX - 58,
-        cy: attackY - 30,
+        cx: attackX - 50,
+        cy: attackY + 2,
         radius: 12,
         color: '#8b5cf6',
         disabled: () => skillCooldowns.skill2 > now(),
@@ -991,8 +994,8 @@ class MiniGameRenderer {
       {
         id: 'skill3',
         label: '技3',
-        cx: attackX - 74,
-        cy: attackY + 2,
+        cx: attackX - 22,
+        cy: attackY + 34,
         radius: 12,
         color: '#9333ea',
         disabled: () => skillCooldowns.skill3 > now(),
@@ -1008,8 +1011,8 @@ class MiniGameRenderer {
       {
         id: 'skill4',
         label: '技4',
-        cx: attackX - 56,
-        cy: attackY + 34,
+        cx: attackX + 16,
+        cy: attackY + 38,
         radius: 12,
         color: '#a855f7',
         disabled: () => skillCooldowns.skill4 > now(),
@@ -1025,8 +1028,8 @@ class MiniGameRenderer {
       {
         id: 'switch_weapon',
         label: '切',
-        cx: attackX + 24,
-        cy: attackY - 36,
+        cx: attackX + 64,
+        cy: attackY - 52,
         radius: 13,
         color: '#f59e0b',
         disabled: () => switchUntil > now(),
@@ -1042,8 +1045,8 @@ class MiniGameRenderer {
       {
         id: 'jump',
         label: '跳',
-        cx: attackX + 36,
-        cy: attackY,
+        cx: attackX + 64,
+        cy: attackY - 12,
         radius: 13,
         color: '#2563eb',
         disabled: () => jumpUntil > now(),
@@ -1060,8 +1063,8 @@ class MiniGameRenderer {
       {
         id: 'block',
         label: '盾',
-        cx: attackX + 24,
-        cy: attackY + 36,
+        cx: attackX + 64,
+        cy: attackY + 28,
         radius: 13,
         color: '#0f766e',
         onPress: () => {
@@ -1087,10 +1090,11 @@ class MiniGameRenderer {
   _mapToArena(posX, posY, arena) {
     const camera = this._getCameraState();
     const left = camera.centerX - camera.viewWidth / 2;
+    const bottom = camera.centerY - camera.viewHeight / 2;
     const horizontalRatio = (fpToFloat(posX) - left) / Math.max(1, camera.viewWidth);
-    const verticalRatio = fpToFloat(posY) / Math.max(1, camera.mapHeight);
-    const paddingTop = 56;
-    const paddingBottom = 14;
+    const verticalRatio = (fpToFloat(posY) - bottom) / Math.max(1, camera.viewHeight);
+    const paddingTop = 54;
+    const paddingBottom = 8;
     const usableHeight = Math.max(40, arena.h - paddingTop - paddingBottom);
     return {
       x: arena.x + horizontalRatio * arena.w,
@@ -1375,15 +1379,19 @@ class MiniGameRenderer {
     const mapHeight = fpToFloat(startData.map_height || GameConfig.MAP_HEIGHT);
     const arena = this._getArenaRect();
     const aspect = Math.max(1, arena.w) / Math.max(1, arena.h);
-    const viewHeight = mapHeight;
+    const viewHeight = Math.min(mapHeight, Math.max(420, mapHeight * 0.58));
     const viewWidth = Math.min(mapWidth, viewHeight * aspect);
     const halfWidth = viewWidth / 2;
+    const halfHeight = viewHeight / 2;
     const targetX = localPlayer ? Math.max(halfWidth, Math.min(mapWidth - halfWidth, fpToFloat(localPlayer.posX))) : mapWidth / 2;
+    const targetY = localPlayer ? Math.max(halfHeight, Math.min(mapHeight - halfHeight, fpToFloat(localPlayer.posY))) : mapHeight / 2;
 
     if (!this._camera.viewWidth) {
       this._camera.centerX = targetX;
+      this._camera.centerY = targetY;
     } else {
       this._camera.centerX += (targetX - this._camera.centerX) * 0.24;
+      this._camera.centerY += (targetY - this._camera.centerY) * 0.24;
     }
     this._camera.viewWidth = viewWidth;
     this._camera.viewHeight = viewHeight;
@@ -1398,10 +1406,10 @@ class MiniGameRenderer {
     const ctx = this.ctx;
     const camera = this._getCameraState();
     const panel = {
-      x: this.width - 152,
+      x: this.width - 164,
       y: 12,
-      w: 138,
-      h: 42,
+      w: 150,
+      h: 54,
     };
     this._drawCard(panel.x, panel.y, panel.w, panel.h, 'rgba(15, 27, 49, 0.9)', 10);
     const mapX = panel.x + 8;
@@ -1413,12 +1421,13 @@ class MiniGameRenderer {
     ctx.strokeRect(mapX, mapY, mapW, mapH);
 
     const cameraLeft = camera.centerX - camera.viewWidth / 2;
+    const cameraBottom = camera.centerY - camera.viewHeight / 2;
     ctx.strokeStyle = '#e2e8f0';
     ctx.strokeRect(
       mapX + (cameraLeft / Math.max(1, camera.mapWidth)) * mapW,
-      mapY,
+      mapY + (1 - ((cameraBottom + camera.viewHeight) / Math.max(1, camera.mapHeight))) * mapH,
       Math.max(8, (camera.viewWidth / Math.max(1, camera.mapWidth)) * mapW),
-      mapH
+      Math.max(8, (camera.viewHeight / Math.max(1, camera.mapHeight)) * mapH)
     );
 
     this._battle.world.getAllEntities().forEach((entity) => {

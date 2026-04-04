@@ -30,6 +30,7 @@ function createAttack(definition) {
     },
     attackType: definition.attackType || 'melee',
     effectType: definition.effectType || 'slash',
+    animationClip: Object.freeze([].concat(definition.animationClip || [])),
     animationPhases: freezePhases(definition.animationPhases || {}),
   });
 }
@@ -110,6 +111,7 @@ const WEAPON_CONFIGS = Object.freeze({
       hitbox: { offsetX: 48, halfWidth: 28, halfHeight: 12 },
       attackType: 'melee',
       effectType: 'swordSlash',
+      animationClip: ['weaponskill02_1'],
       animationPhases: {
         startup: ['weaponskill02_1', 'weaponskill02_123', 'skill_combo1'],
         active: ['weaponskill02_2', 'weaponskill02_123', 'skill_combo1'],
@@ -130,6 +132,7 @@ const WEAPON_CONFIGS = Object.freeze({
         hitbox: { offsetX: 64, halfWidth: 40, halfHeight: 18 },
         attackType: 'melee',
         effectType: 'shockwave',
+        animationClip: ['weaponskill02_123'],
         animationPhases: skillPhases('weaponskill02_123', 'skill_combo1'),
       }),
       createAttack({
@@ -145,6 +148,7 @@ const WEAPON_CONFIGS = Object.freeze({
         hitbox: { offsetX: 46, halfWidth: 46, halfHeight: 24 },
         attackType: 'melee',
         effectType: 'bladeStorm',
+        animationClip: ['weaponskill02_2'],
         animationPhases: skillPhases('skill_combo1', 'skill_combo2'),
       }),
       createAttack({
@@ -160,6 +164,7 @@ const WEAPON_CONFIGS = Object.freeze({
         hitbox: { offsetX: 72, halfWidth: 34, halfHeight: 28 },
         attackType: 'melee',
         effectType: 'meteorSlash',
+        animationClip: ['weaponskill02_3'],
         animationPhases: skillPhases('skill1', 'weaponskill02_123'),
       }),
       createAttack({
@@ -175,6 +180,7 @@ const WEAPON_CONFIGS = Object.freeze({
         hitbox: { offsetX: 82, halfWidth: 48, halfHeight: 16 },
         attackType: 'melee',
         effectType: 'chargeSlash',
+        animationClip: ['skill_combo1', 'weaponskill02_123'],
         animationPhases: skillPhases('weaponskill02_1', 'weaponskill02_2'),
       }),
     ]),
@@ -198,6 +204,7 @@ const WEAPON_CONFIGS = Object.freeze({
       hitbox: { offsetX: 108, halfWidth: 24, halfHeight: 16 },
       attackType: 'ranged',
       effectType: 'bolt',
+      animationClip: ['weaponskill05_1'],
       animationPhases: {
         startup: ['weaponskill05_1', 'weaponskill05_123', 'skill1'],
         active: ['weaponskill05_2', 'weaponskill05_123', 'skill_combo1'],
@@ -218,6 +225,7 @@ const WEAPON_CONFIGS = Object.freeze({
         hitbox: { offsetX: 132, halfWidth: 36, halfHeight: 26 },
         attackType: 'ranged',
         effectType: 'nova',
+        animationClip: ['weaponskill05_123'],
         animationPhases: skillPhases('weaponskill05_123', 'skill_combo1'),
       }),
       createAttack({
@@ -233,6 +241,7 @@ const WEAPON_CONFIGS = Object.freeze({
         hitbox: { offsetX: 156, halfWidth: 56, halfHeight: 18 },
         attackType: 'ranged',
         effectType: 'arcaneBeam',
+        animationClip: ['weaponskill05_2'],
         animationPhases: skillPhases('weaponskill05_1', 'weaponskill05_2'),
       }),
       createAttack({
@@ -248,6 +257,7 @@ const WEAPON_CONFIGS = Object.freeze({
         hitbox: { offsetX: 118, halfWidth: 44, halfHeight: 34 },
         attackType: 'ranged',
         effectType: 'arcaneSeal',
+        animationClip: ['weaponskill05_3'],
         animationPhases: skillPhases('skill1', 'skill_combo1'),
       }),
       createAttack({
@@ -263,6 +273,7 @@ const WEAPON_CONFIGS = Object.freeze({
         hitbox: { offsetX: 146, halfWidth: 48, halfHeight: 30 },
         attackType: 'ranged',
         effectType: 'meteorOrb',
+        animationClip: ['skill_combo2', 'weaponskill05_123'],
         animationPhases: skillPhases('weaponskill05_123', 'skill_combo2'),
       }),
     ]),
@@ -286,6 +297,7 @@ const WEAPON_CONFIGS = Object.freeze({
       hitbox: { offsetX: 128, halfWidth: 20, halfHeight: 14 },
       attackType: 'ranged',
       effectType: 'arrow',
+      animationClip: ['weaponskill07_1'],
       animationPhases: {
         startup: ['weaponskill07_1', 'weaponskill07_123', 'skill1'],
         active: ['weaponskill07_2', 'weaponskill07_123', 'skill_combo1'],
@@ -306,6 +318,7 @@ const WEAPON_CONFIGS = Object.freeze({
         hitbox: { offsetX: 152, halfWidth: 44, halfHeight: 24 },
         attackType: 'ranged',
         effectType: 'volley',
+        animationClip: ['weaponskill07_123'],
         animationPhases: skillPhases('weaponskill07_123', 'skill_combo1'),
       }),
       createAttack({
@@ -321,6 +334,7 @@ const WEAPON_CONFIGS = Object.freeze({
         hitbox: { offsetX: 176, halfWidth: 62, halfHeight: 14 },
         attackType: 'ranged',
         effectType: 'piercingShot',
+        animationClip: ['weaponskill07_2'],
         animationPhases: skillPhases('weaponskill07_1', 'weaponskill07_2'),
       }),
       createAttack({
@@ -336,6 +350,7 @@ const WEAPON_CONFIGS = Object.freeze({
         hitbox: { offsetX: 162, halfWidth: 54, halfHeight: 28 },
         attackType: 'ranged',
         effectType: 'arrowRain',
+        animationClip: ['weaponskill07_3'],
         animationPhases: skillPhases('skill1', 'skill_combo1'),
       }),
       createAttack({
@@ -351,6 +366,7 @@ const WEAPON_CONFIGS = Object.freeze({
         hitbox: { offsetX: 148, halfWidth: 50, halfHeight: 22 },
         attackType: 'ranged',
         effectType: 'falconBurst',
+        animationClip: ['skill_combo1', 'weaponskill07_123'],
         animationPhases: skillPhases('weaponskill07_123', 'skill_combo2'),
       }),
     ]),
@@ -374,6 +390,7 @@ const WEAPON_CONFIGS = Object.freeze({
       hitbox: { offsetX: 30, halfWidth: 20, halfHeight: 12 },
       attackType: 'melee',
       effectType: 'impact',
+      animationClip: ['skill1'],
       animationPhases: {
         startup: ['skill1', 'skill_combo1', 'weaponskill02_1'],
         active: ['skill_combo1', 'weaponskill02_2'],
@@ -394,6 +411,7 @@ const WEAPON_CONFIGS = Object.freeze({
         hitbox: { offsetX: 36, halfWidth: 28, halfHeight: 18 },
         attackType: 'melee',
         effectType: 'comboBurst',
+        animationClip: ['skill_combo1'],
         animationPhases: skillPhases('skill1', 'skill_combo1'),
       }),
       createAttack({
@@ -409,6 +427,7 @@ const WEAPON_CONFIGS = Object.freeze({
         hitbox: { offsetX: 34, halfWidth: 22, halfHeight: 16 },
         attackType: 'melee',
         effectType: 'chiWave',
+        animationClip: ['skill_combo2'],
         animationPhases: skillPhases('skill_combo1', 'skill_combo2'),
       }),
       createAttack({
@@ -424,6 +443,7 @@ const WEAPON_CONFIGS = Object.freeze({
         hitbox: { offsetX: 52, halfWidth: 32, halfHeight: 22 },
         attackType: 'melee',
         effectType: 'shoulderRush',
+        animationClip: ['weaponskill02_123'],
         animationPhases: skillPhases('weaponskill02_123', 'skill_combo1'),
       }),
       createAttack({
@@ -439,6 +459,7 @@ const WEAPON_CONFIGS = Object.freeze({
         hitbox: { offsetX: 38, halfWidth: 30, halfHeight: 28 },
         attackType: 'melee',
         effectType: 'uppercut',
+        animationClip: ['weaponskill02_1', 'skill_combo1'],
         animationPhases: skillPhases('weaponskill02_1', 'weaponskill02_123'),
       }),
     ]),
@@ -467,8 +488,8 @@ const GameConfig = {
   BLOCK_DAMAGE_REDUCTION: 0.7,
   PARRY_WINDOW_FRAMES: 2,
   PARRY_STUN_FRAMES: 8,
-  MAP_WIDTH: fpFromInt(1920),
-  MAP_HEIGHT: fpFromInt(720),
+  MAP_WIDTH: fpFromInt(2560),
+  MAP_HEIGHT: fpFromInt(1440),
   PLAYER_HURTBOX: { halfWidth: fpFromInt(12), halfHeight: fpFromInt(16) },
 };
 

@@ -153,6 +153,14 @@ function getEntityAnimationSpec(entity, resolved, instance) {
     return variant[phaseName];
   }
 
+  function resolveAttackClip(phaseName) {
+    const clipCandidates = entity && entity.currentAttack && entity.currentAttack.animationClip;
+    if (clipCandidates && clipCandidates.length > 0) {
+      return pickFirstAvailable(resolved.available, clipCandidates, resolved.idle);
+    }
+    return resolveAttackPhase(phaseName);
+  }
+
   const isSkillAction = entity && typeof entity.currentActionKind === 'string' && entity.currentActionKind.indexOf('skill') === 0;
 
   switch (entity.state) {
@@ -170,20 +178,17 @@ function getEntityAnimationSpec(entity, resolved, instance) {
       spec.timeScale = 2.1;
       return spec;
     case 'attack_startup':
-      if (!entity.currentAttack || !entity.currentAttack.animationPhases || !entity.currentAttack.animationPhases.startup.length) {
-        instance.attackVariantIndex = (instance.attackVariantIndex + 1) % resolved.attackVariants.length;
-      }
-      spec.name = resolveAttackPhase('startup');
+      spec.name = resolveAttackClip('startup');
       spec.loop = false;
       spec.timeScale = isSkillAction ? 1.15 : 1.35;
       return spec;
     case 'attack_active':
-      spec.name = resolveAttackPhase('active');
+      spec.name = resolveAttackClip('active');
       spec.loop = false;
       spec.timeScale = isSkillAction ? 1.2 : 1.5;
       return spec;
     case 'attack_recovery':
-      spec.name = resolveAttackPhase('recovery');
+      spec.name = resolveAttackClip('recovery');
       spec.loop = false;
       spec.timeScale = isSkillAction ? 1.05 : 1.25;
       return spec;
@@ -234,7 +239,9 @@ class SpineRoleRenderer {
 
     const instance = this._getInstance(entity.playerId);
     const animation = getEntityAnimationSpec(entity, this._resolvedAnimations, instance);
-    const actionToken = `${entity.state}:${entity.currentActionKind || ''}:${entity.currentSkillSlot || 0}:${animation.name}:${animation.loop}`;
+    const actionToken = entity.state.indexOf('attack') === 0
+      ? `attack:${entity.currentActionKind || ''}:${entity.currentSkillSlot || 0}:${animation.name}`
+      : `${entity.state}:${entity.currentActionKind || ''}:${entity.currentSkillSlot || 0}:${animation.name}:${animation.loop}`;
     if (instance.animationToken !== actionToken) {
       const track = instance.animationState.setAnimation(0, animation.name, animation.loop);
       if (track) {

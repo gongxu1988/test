@@ -118,6 +118,8 @@ test('battle buttons expose large attack button and staggered side actions', () 
   ]);
   assert.ok(buttons[0].radius > buttons[1].radius);
   assert.ok(buttons[5].cx > buttons[0].cx);
+  assert.ok(buttons[5].cy < buttons[6].cy);
+  assert.ok(buttons[6].cy < buttons[7].cy);
   const bounds = buttons.reduce((box, button) => ({
     minX: Math.min(box.minX, button.cx - button.radius),
     maxX: Math.max(box.maxX, button.cx + button.radius),
@@ -254,10 +256,20 @@ test('battle HUD, effects and teardown track role skill and shield-counter state
 
 test('arena mapping uses broad vertical range for movement', () => {
   const { renderer } = createRenderer();
-  renderer._battle.startData = { map_width: fpFromInt(1280), map_height: fpFromInt(360) };
+  renderer._battle.startData = { map_width: fpFromInt(2560), map_height: fpFromInt(1440) };
+  renderer._battle.world = {
+    localPlayer: {
+      posX: fpFromInt(1280),
+      posY: fpFromInt(720),
+    },
+  };
+  renderer._updateCamera();
   const arena = renderer._getArenaRect();
-  const top = renderer._mapToArena(fpFromInt(100), fpFromInt(360), arena);
+  const top = renderer._mapToArena(fpFromInt(1280), fpFromInt(1080), arena);
   const bottom = renderer._mapToArena(fpFromInt(100), 0, arena);
+  const center = renderer._mapToArena(fpFromInt(1280), fpFromInt(720), arena);
 
   assert.ok(bottom.y - top.y > 180);
+  assert.ok(center.y > renderer.height * 0.3);
+  assert.ok(center.y < renderer.height * 0.7);
 });
