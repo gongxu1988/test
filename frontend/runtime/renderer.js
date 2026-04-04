@@ -60,8 +60,12 @@ class MiniGameRenderer {
 
   start() {
     const wxApi = getWx();
-    if (!wxApi || !wxApi.createCanvas) {
-      console.warn('[mini-renderer] wx.createCanvas 不可用');
+    console.log('[mini-renderer] renderer.start called');
+    if (!wxApi) {
+      console.log('[mini-renderer] wx 不可用');
+      if (this.runtime && this.runtime._log) {
+        this.runtime._log('error', 'renderer: wx 不可用');
+      }
       return;
     }
 
@@ -77,6 +81,9 @@ class MiniGameRenderer {
     this.width = systemInfo.screenWidth;
     this.height = systemInfo.screenHeight;
     this.canvas = this._resolveCanvas(wxApi);
+    if (!this.canvas) {
+      throw new Error('未获取到小游戏画布');
+    }
     this.canvas.width = Math.floor(this.width * this.pixelRatio);
     this.canvas.height = Math.floor(this.height * this.pixelRatio);
     this.ctx = this.canvas.getContext('2d');
@@ -917,11 +924,12 @@ class MiniGameRenderer {
 
   _resolveCanvas(wxApi) {
     const globalCanvas =
+      (typeof canvas !== 'undefined' && canvas) ||
       (typeof GameGlobal !== 'undefined' && GameGlobal.canvas) ||
       (typeof globalThis !== 'undefined' && globalThis.canvas) ||
       null;
 
-    const canvas = globalCanvas || wxApi.createCanvas();
+    const canvas = globalCanvas || (wxApi.createCanvas ? wxApi.createCanvas() : null);
     if (typeof GameGlobal !== 'undefined') {
       GameGlobal.canvas = canvas;
     }
