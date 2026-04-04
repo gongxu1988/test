@@ -61,7 +61,13 @@ func HandleCreateRoom(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ownerID := r.Context().Value("user_id").(int64)
+	ownerID, ok := getUserID(r)
+	if !ok {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(ErrorResponse{Error: "missing auth context"})
+		return
+	}
 	room, err := db.GetRoomService().CreateRoom(r.Context(), ownerID, req.Name, req.MaxPlayers)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
@@ -153,7 +159,13 @@ func HandleJoinRoom(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	playerID := r.Context().Value("user_id").(int64)
+	playerID, ok := getUserID(r)
+	if !ok {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(ErrorResponse{Error: "missing auth context"})
+		return
+	}
 	err = db.GetRoomService().JoinRoom(r.Context(), roomID, playerID)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
@@ -181,7 +193,13 @@ func HandleLeaveRoom(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	playerID := r.Context().Value("user_id").(int64)
+	playerID, ok := getUserID(r)
+	if !ok {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(ErrorResponse{Error: "missing auth context"})
+		return
+	}
 	err = db.GetRoomService().LeaveRoom(r.Context(), roomID, playerID)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
