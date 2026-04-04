@@ -183,7 +183,7 @@ class MiniGameRenderer {
   }
 
   _getScene(state) {
-    if (state.bootPhase !== 'ready') {
+    if (!state.bootReady) {
       return 'boot';
     }
 

@@ -16,6 +16,7 @@ class MiniGameRuntime {
   constructor() {
     this.state = {
       bootPhase: 'idle',
+      bootReady: false,
       transportMode: config.getTransportMode(),
       apiBaseUrl: config.getApiBaseUrl(),
       wsBaseUrl: config.getWebSocketBaseUrl(),
@@ -168,6 +169,9 @@ class MiniGameRuntime {
 
   _setPhase(phase) {
     this.state.bootPhase = phase;
+    if (phase === 'ready') {
+      this.state.bootReady = true;
+    }
     this._log('info', `阶段切换: ${phase}`);
   }
 
@@ -500,6 +504,8 @@ class MiniGameRuntime {
     this._clearSession();
     this.resetGameState();
     this.state.currentRoom = null;
+    this.state.bootReady = false;
+    this.state.bootPhase = 'idle';
     this._bootPromise = null;
     this._log('info', '已清除本地会话');
   }
