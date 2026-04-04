@@ -16,9 +16,9 @@ function now() {
 }
 
 class MiniGameRenderer {
-  constructor(runtime) {
+  constructor(runtime, mainCanvas) {
     this.runtime = runtime;
-    this.canvas = null;
+    this.canvas = mainCanvas || null;
     this.ctx = null;
     this.pixelRatio = 1;
     this.width = 0;
@@ -60,9 +60,7 @@ class MiniGameRenderer {
 
   start() {
     const wxApi = getWx();
-    console.log('[mini-renderer] renderer.start called');
     if (!wxApi) {
-      console.log('[mini-renderer] wx 不可用');
       if (this.runtime && this.runtime._log) {
         this.runtime._log('error', 'renderer: wx 不可用');
       }
@@ -80,7 +78,7 @@ class MiniGameRenderer {
     this.pixelRatio = systemInfo.pixelRatio || 2;
     this.width = systemInfo.screenWidth;
     this.height = systemInfo.screenHeight;
-    this.canvas = this._resolveCanvas(wxApi);
+    this.canvas = this.canvas || this._resolveCanvas(wxApi);
     if (!this.canvas) {
       throw new Error('未获取到小游戏画布');
     }
@@ -92,11 +90,11 @@ class MiniGameRenderer {
     }
     this.ctx.scale(this.pixelRatio, this.pixelRatio);
     console.log('[mini-renderer] canvas ready', {
+      source: this._describeCanvasSource(),
       width: this.width,
       height: this.height,
       pixelRatio: this.pixelRatio,
     });
-    this._drawInitSplash();
 
     if (wxApi.onTouchStart) {
       wxApi.onTouchStart((event) => this._handleTouchStart(event));
@@ -136,7 +134,7 @@ class MiniGameRenderer {
       this._drawFatal(error);
       return;
     }
-    this._frameRequest = this._requestFrame(() => this._loop());
+    this._frameRequest = setTimeout(() => this._loop(), 33);
   }
 
   _update() {
@@ -874,18 +872,6 @@ class MiniGameRenderer {
     ctx.fill();
   }
 
-  _drawInitSplash() {
-    const ctx = this.ctx;
-    ctx.fillStyle = '#111827';
-    ctx.fillRect(0, 0, this.width, this.height);
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 26px sans-serif';
-    ctx.fillText('Renderer Ready', 20, 42);
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '14px sans-serif';
-    ctx.fillText('如果你看到这行，说明画布已经可见。', 20, 68);
-  }
-
   _drawFatal(error) {
     if (!this.ctx) {
       return;
@@ -926,7 +912,11 @@ class MiniGameRenderer {
     const globalCanvas =
       (typeof canvas !== 'undefined' && canvas) ||
       (typeof GameGlobal !== 'undefined' && GameGlobal.canvas) ||
+      (typeof GameGlobal !== 'undefined' && GameGlobal.screencanvas) ||
+      (typeof GameGlobal !== 'undefined' && GameGlobal.__canvas) ||
       (typeof globalThis !== 'undefined' && globalThis.canvas) ||
+      (typeof globalThis !== 'undefined' && globalThis.screencanvas) ||
+      (typeof globalThis !== 'undefined' && globalThis.__canvas) ||
       null;
 
     const canvas = globalCanvas || (wxApi.createCanvas ? wxApi.createCanvas() : null);
@@ -939,15 +929,22 @@ class MiniGameRenderer {
     return canvas;
   }
 
-  _requestFrame(callback) {
-    if (this.canvas && this.canvas.requestAnimationFrame) {
-      return this.canvas.requestAnimationFrame(callback);
+  _describeCanvasSource() {
+    if (!this.canvas) {
+      return 'none';
     }
-    if (typeof requestAnimationFrame === 'function') {
-      return requestAnimationFrame(callback);
+    if (typeof canvas !== 'undefined' && this.canvas === canvas) {
+      return 'global-canvas';
     }
-    return setTimeout(callback, 33);
+    if (typeof GameGlobal !== 'undefined' && (this.canvas === GameGlobal.canvas || this.canvas === GameGlobal.screencanvas || this.canvas === GameGlobal.__canvas)) {
+      return 'gameglobal-canvas';
+    }
+    if (typeof globalThis !== 'undefined' && (this.canvas === globalThis.canvas || this.canvas === globalThis.screencanvas || this.canvas === globalThis.__canvas)) {
+      return 'globalthis-canvas';
+    }
+    return 'custom-canvas';
   }
+
 }
 
 module.exports = {

@@ -3,59 +3,62 @@
 const runtime = require('./runtime/app');
 const { MiniGameRenderer } = require('./runtime/renderer');
 
-function drawBootProbe(label) {
-  try {
-    const wxApi = typeof wx !== 'undefined' ? wx : null;
-    const probeCanvas =
-      (typeof canvas !== 'undefined' && canvas) ||
-      (typeof GameGlobal !== 'undefined' && GameGlobal.canvas) ||
-      (wxApi && wxApi.createCanvas ? wxApi.createCanvas() : null);
+function resolveMainCanvas() {
+  const wxApi = typeof wx !== 'undefined' ? wx : null;
+  const candidates = [
+    { source: 'global-canvas', value: typeof canvas !== 'undefined' ? canvas : null },
+    {
+      source: 'gameglobal-canvas',
+      value: typeof GameGlobal !== 'undefined'
+        ? (GameGlobal.canvas || GameGlobal.screencanvas || GameGlobal.__canvas || null)
+        : null,
+    },
+    {
+      source: 'globalthis-canvas',
+      value: typeof globalThis !== 'undefined'
+        ? (globalThis.canvas || globalThis.screencanvas || null)
+        : null,
+    },
+    {
+      source: 'wx-createCanvas',
+      value: wxApi && wxApi.createCanvas ? wxApi.createCanvas() : null,
+    },
+  ];
 
-    if (!probeCanvas || !probeCanvas.getContext) {
-      console.log('[mini-renderer] boot probe skipped: no canvas');
-      return;
+  for (let i = 0; i < candidates.length; i += 1) {
+    const candidate = candidates[i];
+    if (candidate.value && typeof candidate.value.getContext === 'function') {
+      return candidate;
     }
+  }
 
-    if (typeof GameGlobal !== 'undefined' && !GameGlobal.canvas) {
-      GameGlobal.canvas = probeCanvas;
-    }
+  return { source: 'none', value: null };
+}
 
-    const systemInfo = wxApi && wxApi.getSystemInfoSync
-      ? wxApi.getSystemInfoSync()
-      : { screenWidth: 375, screenHeight: 667, pixelRatio: 2 };
-    const pixelRatio = systemInfo.pixelRatio || 2;
-    probeCanvas.width = Math.floor(systemInfo.screenWidth * pixelRatio);
-    probeCanvas.height = Math.floor(systemInfo.screenHeight * pixelRatio);
+function bindCanvasGlobals(mainCanvas) {
+  if (!mainCanvas) {
+    return;
+  }
 
-    const probeCtx = probeCanvas.getContext('2d');
-    if (!probeCtx) {
-      console.log('[mini-renderer] boot probe skipped: no 2d context');
-      return;
-    }
+  if (typeof GameGlobal !== 'undefined') {
+    GameGlobal.canvas = mainCanvas;
+    GameGlobal.__canvas = mainCanvas;
+  }
 
-    probeCtx.scale(pixelRatio, pixelRatio);
-    probeCtx.fillStyle = '#111827';
-    probeCtx.fillRect(0, 0, systemInfo.screenWidth, systemInfo.screenHeight);
-    probeCtx.fillStyle = '#22c55e';
-    probeCtx.font = 'bold 24px sans-serif';
-    probeCtx.fillText('BOOT PROBE', 20, 42);
-    probeCtx.fillStyle = '#e5e7eb';
-    probeCtx.font = '14px sans-serif';
-    probeCtx.fillText(label, 20, 68);
-    console.log('[mini-renderer] boot probe drawn', {
-      width: systemInfo.screenWidth,
-      height: systemInfo.screenHeight,
-      pixelRatio,
-    });
-  } catch (error) {
-    console.error('[mini-renderer] boot probe failed:', error);
+  if (typeof globalThis !== 'undefined') {
+    globalThis.canvas = mainCanvas;
+    globalThis.__canvas = mainCanvas;
   }
 }
 
 try {
-  console.log('[mini-renderer] start enter');
-  drawBootProbe('如果你看到这行，说明入口画布可见');
-  const renderer = new MiniGameRenderer(runtime);
+  const canvasRef = resolveMainCanvas();
+  console.log('[mini-renderer] main canvas resolved', {
+    source: canvasRef.source,
+    ok: Boolean(canvasRef.value),
+  });
+  bindCanvasGlobals(canvasRef.value);
+  const renderer = new MiniGameRenderer(runtime, canvasRef.value);
   renderer.start();
 } catch (error) {
   console.error('[mini-renderer] start failed:', error);
