@@ -47,9 +47,7 @@ func (c *Client) GetRoomID() int64 {
 
 func (c *Client) ReadPump() {
 	defer func() {
-		if c.roomID > 0 {
-			c.hub.GetBroadcaster().Unsubscribe(c.roomID, c)
-		}
+		c.hub.HandleDisconnect(c)
 		c.hub.Unregister(c)
 		c.conn.Close()
 	}()

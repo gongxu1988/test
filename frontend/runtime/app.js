@@ -123,6 +123,7 @@ class MiniGameRuntime {
     if (wxApi.onHide) {
       wxApi.onHide(() => {
         this._log('info', '小游戏进入后台');
+        this._autoLeaveCurrentRoom('hide');
       });
     }
 
@@ -500,6 +501,7 @@ class MiniGameRuntime {
   }
 
   logout() {
+    this._autoLeaveCurrentRoom('logout');
     this.disconnectSocket();
     this._clearSession();
     this.resetGameState();
@@ -593,6 +595,24 @@ class MiniGameRuntime {
     this.refreshRooms().catch((error) => {
       this._log('warn', '后台预加载房间失败', {
         message: error.message || String(error),
+      });
+    });
+  }
+
+  _autoLeaveCurrentRoom(source) {
+    const currentRoom = this.state.currentRoom;
+    if (!currentRoom || !currentRoom.id) {
+      return;
+    }
+
+    if (this.state.game && this.state.game.state && this.state.game.state !== 'idle') {
+      return;
+    }
+
+    this.leaveRoom(currentRoom.id).catch((error) => {
+      this._log('warn', `自动退出房间失败: ${source}`, {
+        message: error.message || String(error),
+        roomId: currentRoom.id,
       });
     });
   }

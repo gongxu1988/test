@@ -129,15 +129,23 @@ func (rs *RoomService) LeaveRoom(ctx context.Context, roomID, playerID int64) er
 	}
 	defer tx.Rollback()
 
-	_, err = tx.ExecContext(ctx,
+	result, err := tx.ExecContext(ctx,
 		"UPDATE room_players SET left_at = NOW() WHERE room_id = ? AND player_id = ? AND left_at IS NULL",
 		roomID, playerID)
 	if err != nil {
 		return err
 	}
 
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return tx.Commit()
+	}
+
 	_, err = tx.ExecContext(ctx,
-		"UPDATE rooms SET current_players = current_players - 1 WHERE id = ?",
+		"UPDATE rooms SET current_players = CASE WHEN current_players > 0 THEN current_players - 1 ELSE 0 END WHERE id = ?",
 		roomID)
 	if err != nil {
 		return err

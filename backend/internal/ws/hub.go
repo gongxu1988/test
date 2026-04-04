@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"sync"
+	"time"
 
 	"github.com/gongxu/wechat-backend/internal/db"
 	"github.com/gongxu/wechat-backend/internal/game"
+	"github.com/gongxu/wechat-backend/pkg/models"
 )
 
 type Hub struct {
@@ -190,4 +192,31 @@ func (h *Hub) canSubscribeRoom(userID, roomID int64) bool {
 	}
 
 	return false
+}
+
+func (h *Hub) HandleDisconnect(client *Client) {
+	if client == nil || client.roomID <= 0 || client.userID <= 0 {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	roomID := client.roomID
+	userID := client.userID
+
+	if err := db.GetRoomService().LeaveRoom(ctx, roomID, userID); err != nil {
+		return
+	}
+
+	room, err := db.GetRoomService().GetRoom(ctx, roomID)
+	if err == nil {
+		h.broadcaster.BroadcastPlayerLeft(roomID, userID, room.CurrentPlayers)
+		if room.Status == models.RoomStatusFinished {
+			h.broadcaster.BroadcastRoomClosed(roomID)
+		}
+	}
+
+	h.broadcaster.Unsubscribe(roomID, client)
+	client.SetRoomID(0)
 }
