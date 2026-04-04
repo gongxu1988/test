@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: Milestone complete
-last_updated: "2026-04-04T02:26:31Z"
+last_updated: "2026-04-04T02:39:46Z"
 progress:
   total_phases: 5
   completed_phases: 3
@@ -20,19 +20,19 @@ progress:
 - **当前阶段**: Phase 05-deployment-testing
 - **Current Plan**: 2 of 2 in Phase (completed)
 - **Last session**: 2026-04-03T10:56:14Z
-- **Last activity**: 2026-04-04 - Completed quick task 260404-ebu: 适配当前 frontend 项目结构，移除对标准微信小游戏和 game.json 的错误假设
+- **Last activity**: 2026-04-04 - Completed quick task 260404-ep0: 补齐微信小游戏入口文件并纠正 game.json 相关文档假设
 - **Stopped At**: Completed 05-02-PLAN.md
 
 ## 技术栈选型
 
-- 前端: 微信前端工程（`project.config.json` + TypeScript，当前未包含标准 `game.json`）
+- 前端: 微信小游戏工程（`game.json` + `game.js` + `project.config.json` + TypeScript）
 - 后端: Go 语言
 - 部署: 微信云托管
 - 协议: WebSocket
 
 ## 关键决策
 
-1. 使用当前 `frontend` 微信前端工程作为前端载体，不预设标准 `game.json` 入口文件存在
+1. 使用 `frontend` 作为微信小游戏工程根目录，保留标准入口文件 `game.json` / `game.js`
 2. 使用 Go 语言开发后端服务器
 3. 部署在微信云托管平台
 4. 采用 WebSocket 实现实时通信
@@ -55,6 +55,7 @@ progress:
 21. [Phase 05-01] parseDBAddress() 支持 MYSQL_ADDRESS (host:port) 和 DB_HOST/DB_PORT 双格式适配本地/云环境
 22. [Phase 05-01] validate() 使用 log.Fatalf 在启动时对缺失必填配置快速失败
 23. [Phase 05-01] 容器配置: 0.25CPU/0.5GB/固定1实例, Asia/Shanghai时区, multi-stage alpine构建
+24. [Quick 260404-ep0] 为 `frontend` 补齐最小微信小游戏入口文件 `game.json` / `game.js`，纠正此前“入口文件非必需”的错误判断
 
 ## 已完成的步骤
 
@@ -80,7 +81,8 @@ Phase 05 部署测试完成
 
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
-| 260404-ebu | 适配当前 frontend 项目结构，移除对标准微信小游戏和 game.json 的错误假设 | 2026-04-04 | ead7ca4 | [260404-ebu-frontend-game-json](./quick/260404-ebu-frontend-game-json/) |
+| 260404-ebu | 适配当前 frontend 项目结构，移除对标准微信小游戏和 game.json 的错误假设（已被 260404-ep0 纠正） | 2026-04-04 | ead7ca4 | [260404-ebu-frontend-game-json](./quick/260404-ebu-frontend-game-json/) |
+| 260404-ep0 | 补齐微信小游戏入口文件并纠正 game.json 相关文档假设 | 2026-04-04 | 8130222 | [260404-ep0-game-json](./quick/260404-ep0-game-json/) |
 
 ## Performance Metrics
 
