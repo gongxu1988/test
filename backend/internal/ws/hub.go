@@ -215,6 +215,8 @@ func (h *Hub) HandleDisconnect(client *Client) {
 		if room.Status == models.RoomStatusFinished {
 			h.broadcaster.BroadcastRoomClosed(roomID)
 		}
+	} else {
+		h.broadcaster.BroadcastRoomClosed(roomID)
 	}
 
 	h.broadcaster.Unsubscribe(roomID, client)

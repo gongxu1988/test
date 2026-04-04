@@ -330,19 +330,30 @@ class MiniGameRuntime {
   }
 
   async leaveRoom(roomId) {
-    const result = await request({
-      method: 'POST',
-      path: `/api/rooms/${roomId}/leave`,
-      token: this.state.session.token,
-      data: {},
-    });
-    if (this.state.currentRoom && this.state.currentRoom.id === roomId) {
+    const isCurrentRoom = this.state.currentRoom && this.state.currentRoom.id === roomId;
+    if (isCurrentRoom) {
       this.unsubscribeRoom();
+      this.resetGameState();
       this.state.currentRoom = null;
     }
-    await this.refreshRooms();
-    this._log('info', '离开房间成功', result);
-    return result;
+
+    try {
+      const result = await request({
+        method: 'POST',
+        path: `/api/rooms/${roomId}/leave`,
+        token: this.state.session.token,
+        data: {},
+      });
+      this._log('info', '离开房间成功', result);
+      return result;
+    } finally {
+      this.refreshRooms().catch((error) => {
+        this._log('warn', '离房后刷新房间失败', {
+          message: error.message || String(error),
+          roomId,
+        });
+      });
+    }
   }
 
   async startGame(roomId) {
@@ -587,6 +598,11 @@ class MiniGameRuntime {
         this.state.currentRoom = room;
       })
       .catch((error) => {
+        if (error && error.statusCode === 404) {
+          this.state.currentRoom = null;
+          this.resetGameState();
+          return;
+        }
         this._recordError(error.message || String(error));
       });
   }

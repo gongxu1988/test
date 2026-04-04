@@ -276,8 +276,8 @@ class MiniGameRenderer {
       this.ctx.fillText(`${room.current_players}/${room.max_players} 人  ${room.status}`, 34, currentY + 68);
       this.ctx.fillText(`创建于 ${formatRelativeTime(room.created_at)}`, 34, currentY + 86);
 
-      const canJoin = room.status === 'waiting' && room.current_players < room.max_players;
-      this._drawButton(canJoin ? '加入' : '满员', width - 92, currentY + 28, 52, 30, canJoin ? () => this.runtime.joinRoom(room.id) : null, 8, canJoin ? '#2563eb' : '#475569');
+      const roomState = this._getLobbyRoomAction(room);
+      this._drawButton(roomState.label, width - 100, currentY + 28, 60, 30, roomState.canJoin ? () => this.runtime.joinRoom(room.id) : null, 8, roomState.color);
       currentY += 92;
     });
   }
@@ -848,6 +848,22 @@ class MiniGameRenderer {
     this.ctx.textAlign = 'left';
     this.ctx.textBaseline = 'alphabetic';
     this.buttons.push({ x, y, w, h, onPress, disabled: !onPress });
+  }
+
+  _getLobbyRoomAction(room) {
+    if (room.status === 'waiting' && room.current_players < room.max_players) {
+      return { canJoin: true, label: '加入', color: '#2563eb' };
+    }
+    if (room.status === 'playing') {
+      return { canJoin: false, label: '对战中', color: '#475569' };
+    }
+    if (room.status === 'finished' || room.current_players <= 0) {
+      return { canJoin: false, label: '已关闭', color: '#475569' };
+    }
+    if (room.current_players >= room.max_players) {
+      return { canJoin: false, label: '满员', color: '#475569' };
+    }
+    return { canJoin: false, label: '不可用', color: '#475569' };
   }
 
   _drawCard(x, y, w, h, fillStyle, radius) {

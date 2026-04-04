@@ -263,6 +263,8 @@ func HandleLeaveRoom(hub *ws.Hub) http.HandlerFunc {
 			if room.Status == models.RoomStatusFinished {
 				hub.GetBroadcaster().BroadcastRoomClosed(roomID)
 			}
+		} else {
+			hub.GetBroadcaster().BroadcastRoomClosed(roomID)
 		}
 
 		w.Header().Set("Content-Type", "application/json")

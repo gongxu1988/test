@@ -129,8 +129,8 @@ func (rs *RoomService) LeaveRoom(ctx context.Context, roomID, playerID int64) er
 
 	room := &models.Room{}
 	err = tx.QueryRowContext(ctx,
-		"SELECT id, owner_id FROM rooms WHERE id = ? FOR UPDATE",
-		roomID).Scan(&room.ID, &room.OwnerID)
+		"SELECT id, owner_id, current_players FROM rooms WHERE id = ? FOR UPDATE",
+		roomID).Scan(&room.ID, &room.OwnerID, &room.CurrentPlayers)
 	if err != nil {
 		return err
 	}
@@ -150,9 +150,22 @@ func (rs *RoomService) LeaveRoom(ctx context.Context, roomID, playerID int64) er
 		return tx.Commit()
 	}
 
+	remainingPlayers := room.CurrentPlayers - 1
+	if remainingPlayers < 0 {
+		remainingPlayers = 0
+	}
+
+	if remainingPlayers == 0 {
+		_, err = tx.ExecContext(ctx, "DELETE FROM rooms WHERE id = ?", roomID)
+		if err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+
 	_, err = tx.ExecContext(ctx,
-		"UPDATE rooms SET current_players = CASE WHEN current_players > 0 THEN current_players - 1 ELSE 0 END WHERE id = ?",
-		roomID)
+		"UPDATE rooms SET current_players = ? WHERE id = ?",
+		remainingPlayers, roomID)
 	if err != nil {
 		return err
 	}
@@ -178,12 +191,15 @@ func (rs *RoomService) ListRooms(ctx context.Context, status string, page, pageS
 	}
 
 	offset := (page - 1) * pageSize
-	query := "SELECT id, name, owner_id, max_players, current_players, status, created_at, updated_at FROM rooms"
+	query := "SELECT id, name, owner_id, max_players, current_players, status, created_at, updated_at FROM rooms WHERE current_players > 0"
 	args := []interface{}{}
 
 	if status != "" {
-		query += " WHERE status = ?"
+		query += " AND status = ?"
 		args = append(args, status)
+	} else {
+		query += " AND status != ?"
+		args = append(args, models.RoomStatusFinished)
 	}
 
 	query += " ORDER BY created_at DESC LIMIT ? OFFSET ?"
