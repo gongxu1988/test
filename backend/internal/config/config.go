@@ -66,11 +66,12 @@ func getEnvAny(keys ...string) string {
 
 func (c *Config) validate() {
 	required := map[string]string{
-		"DBHost (MYSQL_ADDRESS or DB_HOST)": c.DBHost,
-		"DBUser (MYSQL_USERNAME or DB_USER)": c.DBUser,
+		"DBHost (MYSQL_ADDRESS or DB_HOST)":          c.DBHost,
+		"DBUser (MYSQL_USERNAME or DB_USER)":         c.DBUser,
 		"DBPassword (MYSQL_PASSWORD or DB_PASSWORD)": c.DBPassword,
-		"JWTSecret (JWT_SECRET)":       c.JWTSecret,
-		"WeChatAppID (WECHAT_APP_ID)":  c.WeChatAppID,
+		"JWTSecret (JWT_SECRET)":                     c.JWTSecret,
+		"WeChatAppID (WECHAT_APP_ID)":                c.WeChatAppID,
+		"WeChatAppSecret (WECHAT_APP_SECRET)":        c.WeChatAppSecret,
 	}
 	for name, val := range required {
 		if val == "" {

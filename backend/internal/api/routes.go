@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 
 	"github.com/gongxu/wechat-backend/internal/auth"
@@ -31,9 +32,14 @@ func HandleLogin(appID, appSecret string) http.HandlerFunc {
 			http.Error(w, "invalid request", http.StatusBadRequest)
 			return
 		}
+		if req.Code == "" {
+			http.Error(w, "missing login code", http.StatusBadRequest)
+			return
+		}
 
 		session, err := auth.ExchangeCodeForSession(req.Code, appID, appSecret)
 		if err != nil {
+			log.Printf("login exchange failed: %v", err)
 			http.Error(w, "failed to exchange code", http.StatusInternalServerError)
 			return
 		}
@@ -42,6 +48,7 @@ func HandleLogin(appID, appSecret string) http.HandlerFunc {
 		if err != nil {
 			user, err = db.CreateUser(session.OpenID, "", "")
 			if err != nil {
+				log.Printf("login create user failed: openid=%s err=%v", session.OpenID, err)
 				http.Error(w, "failed to create user", http.StatusInternalServerError)
 				return
 			}
@@ -49,6 +56,7 @@ func HandleLogin(appID, appSecret string) http.HandlerFunc {
 
 		token, err := auth.GenerateToken(user.OpenID)
 		if err != nil {
+			log.Printf("login generate token failed: openid=%s err=%v", user.OpenID, err)
 			http.Error(w, "failed to generate token", http.StatusInternalServerError)
 			return
 		}
