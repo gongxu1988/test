@@ -1,21 +1,9 @@
 'use strict';
 
-const { CollisionSystem } = require('./collision-system');
+const { isPointInsideAttackSector } = require('./attack-geometry');
 const { PlayerState } = require('./player-entity');
 
 class CombatSystem {
-  static _isTargetInsideRangedLane(attacker, target, attack) {
-    const aimX = Number(attacker.attackAimX || (attacker.facingRight ? 1000 : -1000));
-    const aimY = Number(attacker.attackAimY || 0);
-    const dx = Number(target.posX - attacker.posX);
-    const dy = Number(target.posY - attacker.posY);
-    const maxForward = Number(attack.rangeX || (attack.hitbox.offsetX + attack.hitbox.halfWidth));
-    const maxLateral = Number(attack.rangeY || Math.max(attack.hitbox.halfHeight * 6, attack.hitbox.offsetX / 2));
-    const forward = ((dx * aimX) + (dy * aimY)) / 1000;
-    const lateral = Math.abs((dx * aimY) - (dy * aimX)) / 1000;
-    return forward >= 0 && forward <= maxForward && lateral <= maxLateral;
-  }
-
   static resolveAttacks(entities, currentFrame) {
     const results = [];
     const alreadyHit = new Set();
@@ -25,7 +13,6 @@ class CombatSystem {
         return;
       }
 
-      const hitbox = CollisionSystem.getHitbox(attacker, attacker.currentAttack);
       const attack = attacker.currentAttack;
       const attackKind = attacker.currentActionKind || (attack && attack.actionKey) || 'weapon';
 
@@ -39,15 +26,8 @@ class CombatSystem {
           return;
         }
 
-        if (attack.attackType === 'ranged') {
-          if (!CombatSystem._isTargetInsideRangedLane(attacker, target, attack)) {
-            return;
-          }
-        } else {
-          const hurtbox = CollisionSystem.getHurtbox(target);
-          if (!CollisionSystem.overlap(hitbox, hurtbox)) {
-            return;
-          }
+        if (!isPointInsideAttackSector(attacker, target.posX, target.posY, attack)) {
+          return;
         }
         const blocked = target.state === PlayerState.Blocking;
         const actualDamage = target.takeDamage(attack, currentFrame);

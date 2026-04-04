@@ -126,10 +126,11 @@ test('ranged attacks do not hit targets outside their effective distance', () =>
   assert.equal(target.hp, GameConfig.PLAYER_HP);
 });
 
-test('ranged attacks follow input direction instead of auto-locking off-axis targets', () => {
+test('ranged attacks use a broad forward arc instead of a thin straight line', () => {
   const attacker = new PlayerEntity(1, fpFromInt(100), fpFromInt(100), GameConfig.PLAYER_HP, 'mage');
   const forwardTarget = new PlayerEntity(2, fpFromInt(220), fpFromInt(100), GameConfig.PLAYER_HP, 'warrior');
-  const offAxisTarget = new PlayerEntity(3, fpFromInt(100), fpFromInt(240), GameConfig.PLAYER_HP, 'warrior');
+  const offAxisTarget = new PlayerEntity(3, fpFromInt(210), fpFromInt(120), GameConfig.PLAYER_HP, 'warrior');
+  const rearTarget = new PlayerEntity(4, fpFromInt(40), fpFromInt(100), GameConfig.PLAYER_HP, 'warrior');
 
   attacker.applyInput({ move_x: fpFromInt(1), move_y: 0, actions: ['weapon'] }, 0);
   for (let index = 0; index < 4; index += 1) {
@@ -139,10 +140,31 @@ test('ranged attacks follow input direction instead of auto-locking off-axis tar
     }
   }
 
-  const results = CombatSystem.resolveAttacks([attacker, forwardTarget, offAxisTarget], 10);
+  const results = CombatSystem.resolveAttacks([attacker, forwardTarget, offAxisTarget, rearTarget], 10);
+
+  assert.equal(results.length, 2);
+  assert.ok(results.some((result) => result.targetId === forwardTarget.playerId));
+  assert.ok(results.some((result) => result.targetId === offAxisTarget.playerId));
+  assert.ok(!results.some((result) => result.targetId === rearTarget.playerId));
+});
+
+test('sword sector is wider near the player and tapers at long range', () => {
+  const attacker = new PlayerEntity(1, fpFromInt(100), fpFromInt(100), GameConfig.PLAYER_HP, 'warrior');
+  const closeWideTarget = new PlayerEntity(2, fpFromInt(142), fpFromInt(140), GameConfig.PLAYER_HP, 'warrior');
+  const farNarrowTarget = new PlayerEntity(3, fpFromInt(238), fpFromInt(178), GameConfig.PLAYER_HP, 'warrior');
+
+  attacker.applyInput({ move_x: fpFromInt(1), move_y: 0, actions: ['weapon'] }, 0);
+  for (let index = 0; index < 4; index += 1) {
+    attacker.updateState();
+    if (attacker.state === PlayerState.AttackActive) {
+      break;
+    }
+  }
+
+  const results = CombatSystem.resolveAttacks([attacker, closeWideTarget, farNarrowTarget], 10);
 
   assert.equal(results.length, 1);
-  assert.equal(results[0].targetId, forwardTarget.playerId);
+  assert.equal(results[0].targetId, closeWideTarget.playerId);
 });
 
 test('perfect parry triggers shield counter damage and stuns attacker', () => {

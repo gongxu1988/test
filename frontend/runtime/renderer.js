@@ -1,6 +1,12 @@
 'use strict';
 
 const { fpToFloat, FP_SCALE } = require('./native/fixed-point');
+const {
+  resolveAttackAimDirection,
+  getAttackRangeExtents,
+  getAttackSectorProfile,
+  getAttackHalfAngle,
+} = require('./native/attack-geometry');
 const { GameConfig } = require('./native/game-config');
 const { GameWorld } = require('./native/game-world');
 const { InputManager } = require('./native/input-manager');
@@ -409,6 +415,10 @@ class MiniGameRenderer {
         ctx.translate(-centerX, -centerY);
       }
       const entities = battle.world.getAllEntities().slice().sort((left, right) => left.posY - right.posY);
+      const localPlayerEntity = typeof battle.world.getEntity === 'function'
+        ? battle.world.getEntity(battle.localPlayerId)
+        : entities.find((entity) => entity.playerId === battle.localPlayerId) || null;
+      this._drawAttackRange(arena, localPlayerEntity);
       entities.forEach((entity) => {
         const radius = entity.playerId === battle.localPlayerId ? 14 : 12;
         const position = this._clampArenaPosition(
@@ -1848,66 +1858,121 @@ class MiniGameRenderer {
 
   _getAttackRangeExtents(entity, attack) {
     const activeAttack = attack || (entity && entity.currentAttack) || (entity && entity.weaponConfig && entity.weaponConfig.weaponAttack);
-    if (!activeAttack || !activeAttack.hitbox) {
-      return { rangeX: 0, rangeY: 0 };
-    }
-    const rangeX = activeAttack.rangeX ? fpToFloat(activeAttack.rangeX) : fpToFloat(activeAttack.hitbox.offsetX + activeAttack.hitbox.halfWidth);
-    const rangeY = activeAttack.rangeY
-      ? fpToFloat(activeAttack.rangeY)
-      : activeAttack.attackType === 'ranged'
-        ? fpToFloat(Math.max(activeAttack.hitbox.halfHeight * 6, Math.floor(activeAttack.hitbox.offsetX / 2)))
-        : fpToFloat(activeAttack.hitbox.halfHeight * 3);
-    return { rangeX, rangeY };
+    return getAttackRangeExtents(activeAttack);
+  }
+
+  _resolveAttackAimDirection(entity) {
+    return resolveAttackAimDirection(entity);
   }
 
   _drawAttackRange(arena, entity) {
     if (!entity || !entity.isAlive) {
       return;
     }
-    const attack = entity.currentAttack || (entity.weaponConfig && entity.weaponConfig.weaponAttack);
+    const attack = entity.currentAttack;
     if (!attack || !attack.hitbox) {
       return;
     }
-    const origin = this._mapToArena(entity.posX, entity.posY, arena);
+    if (entity.state !== 'attack_startup' && entity.state !== 'attack_active' && entity.state !== 'attack_recovery') {
+      return;
+    }
     const ctx = this.ctx;
+    const aim = this._resolveAttackAimDirection(entity);
+    const normal = { x: -aim.y, y: aim.x };
+    const origin = this._mapToArena(entity.posX, entity.posY, arena);
+    const profile = getAttackSectorProfile(attack);
+    const forwardDistance = profile.outerDistance;
+    const screenLift = attack.attackType === 'ranged' ? 8 : 6;
+    const steps = attack.attackType === 'ranged' ? 20 : 16;
+    const leftBoundary = [];
+    const rightBoundary = [];
+
+    for (let index = 0; index <= steps; index += 1) {
+      const distanceRatio = index / steps;
+      const distance = Math.max(18, Math.round(forwardDistance * distanceRatio));
+      const halfAngle = getAttackHalfAngle(profile, distanceRatio);
+      const rotation = -halfAngle;
+      const sin = Math.sin(rotation);
+      const cos = Math.cos(rotation);
+      const dirX = (aim.x * cos) + (normal.x * sin);
+      const dirY = (aim.y * cos) + (normal.y * sin);
+      const leftPoint = this._mapToArena(
+        entity.posX + Math.round(dirX * distance),
+        entity.posY + Math.round(dirY * distance),
+        arena
+      );
+      leftBoundary.push({ x: leftPoint.x, y: leftPoint.y - screenLift });
+    }
+
+    for (let index = steps; index >= 0; index -= 1) {
+      const distanceRatio = index / steps;
+      const distance = Math.max(18, Math.round(forwardDistance * distanceRatio));
+      const halfAngle = getAttackHalfAngle(profile, distanceRatio);
+      const rotation = halfAngle;
+      const sin = Math.sin(rotation);
+      const cos = Math.cos(rotation);
+      const dirX = (aim.x * cos) + (normal.x * sin);
+      const dirY = (aim.y * cos) + (normal.y * sin);
+      const rightPoint = this._mapToArena(
+        entity.posX + Math.round(dirX * distance),
+        entity.posY + Math.round(dirY * distance),
+        arena
+      );
+      rightBoundary.push({ x: rightPoint.x, y: rightPoint.y - screenLift });
+    }
 
     ctx.save();
-    ctx.strokeStyle = 'rgba(226, 232, 240, 0.18)';
-    ctx.lineWidth = 1;
+    const palette = this._getAttackRangePalette(attack);
+    ctx.fillStyle = palette.fill;
+    ctx.strokeStyle = palette.stroke;
+    ctx.lineWidth = 1.2;
     if (typeof ctx.setLineDash === 'function') {
-      ctx.setLineDash([5, 6]);
+      ctx.setLineDash([5, 7]);
     }
-    if (attack.attackType === 'ranged') {
-      const range = this._getAttackRangeExtents(entity, attack);
-      const edgeX = this._mapToArena(entity.posX + Math.round(range.rangeX * FP_SCALE), entity.posY, arena);
-      const edgeY = this._mapToArena(entity.posX, entity.posY + Math.round(range.rangeY * FP_SCALE), arena);
-      const radiusX = Math.max(18, Math.abs(edgeX.x - origin.x));
-      const radiusY = Math.max(10, Math.abs(edgeY.y - origin.y));
-      if (typeof ctx.ellipse === 'function') {
-        ctx.beginPath();
-        ctx.ellipse(origin.x, origin.y - 4, radiusX, radiusY, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      } else {
-        ctx.translate(origin.x, origin.y - 4);
-        ctx.scale(radiusX, radiusY);
-        ctx.beginPath();
-        ctx.arc(0, 0, 1, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    } else {
-      const dir = entity.facingRight ? 1 : -1;
-      const centerXWorld = entity.posX + attack.hitbox.offsetX * dir;
-      const centerYWorld = entity.posY + attack.hitbox.offsetY;
-      const leftTop = this._mapToArena(centerXWorld - attack.hitbox.halfWidth, centerYWorld + attack.hitbox.halfHeight, arena);
-      const rightBottom = this._mapToArena(centerXWorld + attack.hitbox.halfWidth, centerYWorld - attack.hitbox.halfHeight, arena);
-      ctx.strokeRect(
-        Math.min(leftTop.x, rightBottom.x),
-        Math.min(leftTop.y, rightBottom.y),
-        Math.max(16, Math.abs(rightBottom.x - leftTop.x)),
-        Math.max(12, Math.abs(rightBottom.y - leftTop.y))
-      );
+    ctx.beginPath();
+    ctx.moveTo(origin.x, origin.y - screenLift);
+    for (let index = 0; index < leftBoundary.length; index += 1) {
+      ctx.lineTo(leftBoundary[index].x, leftBoundary[index].y);
     }
+    for (let index = 0; index < rightBoundary.length; index += 1) {
+      ctx.lineTo(rightBoundary[index].x, rightBoundary[index].y);
+    }
+    ctx.closePath();
+    ctx.fill();
+    if (typeof ctx.setLineDash === 'function') {
+      ctx.setLineDash([]);
+    }
+    ctx.stroke();
     ctx.restore();
+  }
+
+  _getAttackRangePalette(attack) {
+    switch (attack && attack.weaponKey) {
+      case 'sword':
+        return {
+          fill: 'rgba(251, 191, 36, 0.07)',
+          stroke: 'rgba(253, 224, 71, 0.16)',
+        };
+      case 'bow':
+        return {
+          fill: 'rgba(125, 211, 252, 0.06)',
+          stroke: 'rgba(186, 230, 253, 0.15)',
+        };
+      case 'wand':
+        return {
+          fill: 'rgba(196, 181, 253, 0.065)',
+          stroke: 'rgba(221, 214, 254, 0.16)',
+        };
+      case 'fist':
+        return {
+          fill: 'rgba(253, 224, 71, 0.06)',
+          stroke: 'rgba(254, 240, 138, 0.15)',
+        };
+      default:
+        return attack && attack.attackType === 'ranged'
+          ? { fill: 'rgba(125, 211, 252, 0.07)', stroke: 'rgba(186, 230, 253, 0.16)' }
+          : { fill: 'rgba(134, 239, 172, 0.07)', stroke: 'rgba(187, 247, 208, 0.16)' };
+    }
   }
 
   _getCameraShakeOffset() {

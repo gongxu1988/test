@@ -30,33 +30,104 @@ function createRuntime() {
 
 function createContextRecorder() {
   const texts = [];
+  const ops = [];
+  const stack = [];
   return {
     texts,
+    ops,
     fillStyle: '#000',
+    strokeStyle: '#000',
     font: '12px sans-serif',
     textAlign: 'left',
     textBaseline: 'alphabetic',
     lineWidth: 1,
     globalAlpha: 1,
-    beginPath() {},
-    arc() {},
-    arcTo() {},
-    moveTo() {},
-    lineTo() {},
-    closePath() {},
-    fill() {},
-    stroke() {},
-    ellipse() {},
-    fillRect() {},
-    strokeRect() {},
-    clearRect() {},
-    scale() {},
-    translate() {},
-    save() {},
-    restore() {},
-    setLineDash() {},
+    _lineDash: [],
+    beginPath() {
+      ops.push({ type: 'beginPath' });
+    },
+    arc(x, y, radius, start, end) {
+      ops.push({ type: 'arc', x, y, radius, start, end });
+    },
+    arcTo(x1, y1, x2, y2, radius) {
+      ops.push({ type: 'arcTo', x1, y1, x2, y2, radius });
+    },
+    moveTo(x, y) {
+      ops.push({ type: 'moveTo', x, y });
+    },
+    lineTo(x, y) {
+      ops.push({ type: 'lineTo', x, y });
+    },
+    closePath() {
+      ops.push({ type: 'closePath' });
+    },
+    fill() {
+      ops.push({ type: 'fill', fillStyle: this.fillStyle, globalAlpha: this.globalAlpha });
+    },
+    stroke() {
+      ops.push({
+        type: 'stroke',
+        strokeStyle: this.strokeStyle,
+        lineWidth: this.lineWidth,
+        globalAlpha: this.globalAlpha,
+        lineDash: this._lineDash.slice(),
+      });
+    },
+    ellipse(x, y, radiusX, radiusY, rotation, start, end) {
+      ops.push({ type: 'ellipse', x, y, radiusX, radiusY, rotation, start, end });
+    },
+    fillRect(x, y, w, h) {
+      ops.push({ type: 'fillRect', x, y, w, h, fillStyle: this.fillStyle, globalAlpha: this.globalAlpha });
+    },
+    strokeRect(x, y, w, h) {
+      ops.push({ type: 'strokeRect', x, y, w, h, strokeStyle: this.strokeStyle, lineWidth: this.lineWidth });
+    },
+    clearRect(x, y, w, h) {
+      ops.push({ type: 'clearRect', x, y, w, h });
+    },
+    scale(x, y) {
+      ops.push({ type: 'scale', x, y });
+    },
+    translate(x, y) {
+      ops.push({ type: 'translate', x, y });
+    },
+    rotate(angle) {
+      ops.push({ type: 'rotate', angle });
+    },
+    save() {
+      stack.push({
+        fillStyle: this.fillStyle,
+        strokeStyle: this.strokeStyle,
+        font: this.font,
+        textAlign: this.textAlign,
+        textBaseline: this.textBaseline,
+        lineWidth: this.lineWidth,
+        globalAlpha: this.globalAlpha,
+        lineDash: this._lineDash.slice(),
+      });
+      ops.push({ type: 'save' });
+    },
+    restore() {
+      const state = stack.pop();
+      if (state) {
+        this.fillStyle = state.fillStyle;
+        this.strokeStyle = state.strokeStyle;
+        this.font = state.font;
+        this.textAlign = state.textAlign;
+        this.textBaseline = state.textBaseline;
+        this.lineWidth = state.lineWidth;
+        this.globalAlpha = state.globalAlpha;
+        this._lineDash = state.lineDash;
+      }
+      ops.push({ type: 'restore' });
+    },
+    setLineDash(value) {
+      this._lineDash = Array.isArray(value) ? value.slice() : [];
+      ops.push({ type: 'setLineDash', value: this._lineDash.slice() });
+    },
     fillText(text) {
       texts.push(String(text));
+      ops.push({ type: 'fillText', text: String(text) });
     },
   };
 }
@@ -400,4 +471,153 @@ test('hit feedback adds residual visuals for weapon identity', () => {
 
   assert.ok(renderer._battle.effects.some((effect) => effect.type === 'residual'));
   assert.ok(renderer._battle.effects.some((effect) => effect.type === 'burst'));
+});
+
+test('attack range draws a subtle forward sector from the current aim', () => {
+  const { renderer } = createRenderer();
+  renderer._battle.startData = { map_width: fpFromInt(2560), map_height: fpFromInt(1440) };
+  renderer._battle.world = {
+    localPlayer: {
+      posX: fpFromInt(1280),
+      posY: fpFromInt(720),
+    },
+  };
+  renderer._updateCamera();
+
+  renderer._drawAttackRange(renderer._getArenaRect(), {
+    playerId: 1,
+    posX: fpFromInt(1280),
+    posY: fpFromInt(720),
+    isAlive: true,
+    facingRight: true,
+    attackAimX: 700,
+    attackAimY: 700,
+    state: 'attack_active',
+    currentAttack: {
+      attackType: 'ranged',
+      hitbox: {
+        offsetX: fpFromInt(108),
+        halfWidth: fpFromInt(24),
+        halfHeight: fpFromInt(16),
+      },
+      rangeX: fpFromInt(220),
+      rangeY: fpFromInt(180),
+    },
+  });
+
+  const moveTo = renderer.ctx.ops.find((op) => op.type === 'moveTo');
+  const lineSegments = renderer.ctx.ops.filter((op) => op.type === 'lineTo');
+  const rotates = renderer.ctx.ops.filter((op) => op.type === 'rotate');
+  const scales = renderer.ctx.ops.filter((op) => op.type === 'scale');
+  const fill = renderer.ctx.ops.find((op) => op.type === 'fill');
+  const stroke = renderer.ctx.ops.find((op) => op.type === 'stroke');
+  const avgX = lineSegments.reduce((sum, op) => sum + op.x, 0) / Math.max(1, lineSegments.length);
+  const avgY = lineSegments.reduce((sum, op) => sum + op.y, 0) / Math.max(1, lineSegments.length);
+
+  assert.ok(moveTo);
+  assert.ok(lineSegments.length >= 20);
+  assert.equal(rotates.length, 0);
+  assert.equal(scales.length, 0);
+  assert.equal(fill.fillStyle, 'rgba(125, 211, 252, 0.07)');
+  assert.equal(stroke.strokeStyle, 'rgba(186, 230, 253, 0.16)');
+  assert.ok(avgX > moveTo.x);
+  assert.ok(avgY < moveTo.y);
+});
+
+test('attack range stays hidden when the player is not actively attacking', () => {
+  const { renderer } = createRenderer();
+  renderer._battle.startData = { map_width: fpFromInt(2560), map_height: fpFromInt(1440) };
+  renderer._battle.world = {
+    localPlayer: {
+      posX: fpFromInt(1280),
+      posY: fpFromInt(720),
+    },
+  };
+  renderer._updateCamera();
+
+  renderer._drawAttackRange(renderer._getArenaRect(), {
+    playerId: 1,
+    posX: fpFromInt(1280),
+    posY: fpFromInt(720),
+    isAlive: true,
+    facingRight: true,
+    state: 'idle',
+    currentAttack: {
+      attackType: 'melee',
+      hitbox: {
+        offsetX: fpFromInt(68),
+        halfWidth: fpFromInt(84),
+        halfHeight: fpFromInt(20),
+      },
+    },
+  });
+
+  assert.equal(renderer.ctx.ops.length, 0);
+});
+
+test('battle scene only requests attack range for the local player', () => {
+  const { renderer } = createRenderer();
+  const calls = [];
+  renderer._battle.localPlayerId = 1;
+  renderer._battle.world = {
+    logicFrame: 24,
+    localPlayer: {
+      posX: fpFromInt(180),
+      posY: fpFromInt(120),
+      state: 'idle',
+      hp: 100,
+      displayRole: '剑',
+      displayWeapon: '长剑',
+      weaponConfig: {
+        weaponAttack: {
+          label: '斩击',
+        },
+      },
+      availableSkills: [],
+    },
+    getEntity(playerId) {
+      return this.getAllEntities().find((entity) => entity.playerId === playerId) || null;
+    },
+    getAllEntities() {
+      return [{
+        playerId: 1,
+        posX: fpFromInt(180),
+        posY: fpFromInt(120),
+        hp: 100,
+        isAlive: true,
+        facingRight: true,
+        state: 'idle',
+        weaponConfig: {
+          shortLabel: '剑',
+          weaponAttack: {
+            label: '斩击',
+            hitbox: {
+              offsetX: fpFromInt(80),
+              halfWidth: fpFromInt(24),
+              halfHeight: fpFromInt(18),
+            },
+          },
+        },
+      }, {
+        playerId: 2,
+        posX: fpFromInt(320),
+        posY: fpFromInt(160),
+        hp: 100,
+        isAlive: true,
+        facingRight: false,
+        state: 'idle',
+        weaponConfig: {
+          shortLabel: '弓',
+        },
+      }];
+    },
+  };
+  renderer._drawAttackRange = function drawAttackRangeSpy(arena, entity) {
+    calls.push({ arena, playerId: entity ? entity.playerId : 0 });
+  };
+
+  renderer._drawBattleScene({ currentRoom: { id: 9 } });
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].playerId, 1);
 });
