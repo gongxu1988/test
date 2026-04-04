@@ -27,10 +27,21 @@ class GameWorld {
 
     (startData.players || []).forEach((player, index) => {
       const roleKey = player.role_key || GameConfig.ROLE_ROTATION[index % GameConfig.ROLE_ROTATION.length];
-      const weaponKey = player.weapon_key || GameConfig.WEAPON_ROTATION[index % GameConfig.WEAPON_ROTATION.length];
+      const weaponKey = player.weapon_key || this._resolveWeaponForRole(roleKey);
       const entity = new PlayerEntity(player.id, player.spawn_x, player.spawn_y, GameConfig.PLAYER_HP, roleKey, weaponKey);
       this._entities.set(player.id, entity);
     });
+  }
+
+  _resolveWeaponForRole(roleKey) {
+    switch (roleKey) {
+      case 'mage':
+        return 'wand';
+      case 'archer':
+        return 'bow';
+      default:
+        return 'sword';
+    }
   }
 
   get logicFrame() {

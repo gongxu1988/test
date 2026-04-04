@@ -273,8 +273,6 @@ class PlayerEntity {
     const weaponKey = GameConfig.WEAPON_CONFIGS[nextWeaponKey] ? nextWeaponKey : 'sword';
     this.weaponKey = weaponKey;
     this.weaponConfig = GameConfig.WEAPON_CONFIGS[weaponKey];
-    this.roleKey = this.weaponConfig.roleKey;
-    this.roleConfig = GameConfig.ROLE_CONFIGS[this.roleKey] || GameConfig.ROLE_CONFIGS.warrior;
   }
 
   _tryAttack() {
@@ -304,8 +302,12 @@ class PlayerEntity {
   }
 
   _trySwitchWeapon() {
-    if (!this._canAct()) {
+    if (this.state === PlayerState.Dead || this.state === PlayerState.Stunned ||
+      this.state === PlayerState.AttackStartup || this.state === PlayerState.AttackActive || this.state === PlayerState.AttackRecovery) {
       return;
+    }
+    if (this.state === PlayerState.Blocking) {
+      this.stopBlocking();
     }
     const currentIndex = GameConfig.WEAPON_ROTATION.indexOf(this.weaponKey);
     const nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % GameConfig.WEAPON_ROTATION.length;

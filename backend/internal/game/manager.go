@@ -21,7 +21,7 @@ var weaponRotation = []struct {
 	{roleKey: "warrior", weaponKey: "sword"},
 	{roleKey: "mage", weaponKey: "wand"},
 	{roleKey: "archer", weaponKey: "bow"},
-	{roleKey: "warrior", weaponKey: "fist"},
+	{roleKey: "warrior", weaponKey: "sword"},
 }
 
 type GameManager struct {

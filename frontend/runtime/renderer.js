@@ -460,7 +460,7 @@ class MiniGameRenderer {
 
   _drawBattleHud(battle, localPlayer, arena) {
     const ctx = this.ctx;
-    const panelW = Math.min(346, Math.max(260, this.width * 0.42));
+    const panelW = Math.min(300, Math.max(220, this.width * 0.34));
     const panelH = 88;
     const panelY = this.height - panelH - 18;
     this._drawCard(18, panelY, panelW, panelH, '#13253d');
@@ -921,14 +921,15 @@ class MiniGameRenderer {
           const until = now() + 600;
           this._battle.cooldowns.attackUntil = until;
           this._battle.cooldowns.weaponUntil = until;
+          this._previewLocalAction('weapon', '普攻');
           this._input.triggerAction('weapon');
         },
       },
       {
         id: 'block',
         label: '盾',
-        cx: attackX - 82,
-        cy: attackY - 12,
+        cx: attackX - 58,
+        cy: attackY - 54,
         radius: 22,
         color: '#0f766e',
         onPress: () => {
@@ -941,8 +942,8 @@ class MiniGameRenderer {
       {
         id: 'jump',
         label: '跳',
-        cx: attackX - 72,
-        cy: attackY - 74,
+        cx: attackX - 114,
+        cy: attackY - 18,
         radius: 20,
         color: '#2563eb',
         disabled: () => jumpUntil > now(),
@@ -952,15 +953,16 @@ class MiniGameRenderer {
           }
           const until = now() + 1000;
           this._battle.cooldowns.jumpUntil = until;
+          this._previewLocalAction('jump', '跳');
           this._input.triggerAction('jump');
         },
       },
       {
         id: 'skill1',
         label: '技1',
-        cx: attackX - 134,
-        cy: attackY - 46,
-        radius: 22,
+        cx: attackX - 128,
+        cy: attackY - 82,
+        radius: 18,
         color: '#7c3aed',
         disabled: () => skillCooldowns.skill1 > now(),
         onPress: () => {
@@ -968,15 +970,16 @@ class MiniGameRenderer {
             return;
           }
           this._battle.cooldowns.skill1Until = now() + 1100;
+          this._previewLocalAction('skill1', '技1');
           this._input.triggerAction('skill1');
         },
       },
       {
         id: 'skill2',
         label: '技2',
-        cx: attackX - 166,
-        cy: attackY - 94,
-        radius: 21,
+        cx: attackX - 170,
+        cy: attackY - 54,
+        radius: 18,
         color: '#8b5cf6',
         disabled: () => skillCooldowns.skill2 > now(),
         onPress: () => {
@@ -984,15 +987,16 @@ class MiniGameRenderer {
             return;
           }
           this._battle.cooldowns.skill2Until = now() + 1250;
+          this._previewLocalAction('skill2', '技2');
           this._input.triggerAction('skill2');
         },
       },
       {
         id: 'skill3',
         label: '技3',
-        cx: attackX - 142,
-        cy: attackY - 144,
-        radius: 21,
+        cx: attackX - 184,
+        cy: attackY - 6,
+        radius: 18,
         color: '#9333ea',
         disabled: () => skillCooldowns.skill3 > now(),
         onPress: () => {
@@ -1000,15 +1004,16 @@ class MiniGameRenderer {
             return;
           }
           this._battle.cooldowns.skill3Until = now() + 1400;
+          this._previewLocalAction('skill3', '技3');
           this._input.triggerAction('skill3');
         },
       },
       {
         id: 'skill4',
         label: '技4',
-        cx: attackX - 90,
-        cy: attackY - 178,
-        radius: 20,
+        cx: attackX - 156,
+        cy: attackY + 40,
+        radius: 18,
         color: '#a855f7',
         disabled: () => skillCooldowns.skill4 > now(),
         onPress: () => {
@@ -1016,15 +1021,16 @@ class MiniGameRenderer {
             return;
           }
           this._battle.cooldowns.skill4Until = now() + 1600;
+          this._previewLocalAction('skill4', '技4');
           this._input.triggerAction('skill4');
         },
       },
       {
         id: 'switch_weapon',
         label: '切',
-        cx: attackX - 196,
-        cy: attackY - 42,
-        radius: 18,
+        cx: attackX - 108,
+        cy: attackY + 50,
+        radius: 19,
         color: '#f59e0b',
         disabled: () => switchUntil > now(),
         onPress: () => {
@@ -1032,6 +1038,7 @@ class MiniGameRenderer {
             return;
           }
           this._battle.cooldowns.weaponSwitchUntil = now() + 450;
+          this._previewLocalAction('switch_weapon', '切换');
           this._input.triggerAction('switch_weapon');
         },
       },
@@ -1040,10 +1047,10 @@ class MiniGameRenderer {
 
   _getArenaRect() {
     return {
-      x: 14,
-      y: 72,
-      w: this.width - 28,
-      h: Math.max(150, this.height - 176),
+      x: 0,
+      y: 0,
+      w: this.width,
+      h: this.height,
     };
   }
 
@@ -1298,6 +1305,31 @@ class MiniGameRenderer {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     this._drawMiniHp(x + 6, y + 14, width - 12, hpRatio, isSelf);
+  }
+
+  _previewLocalAction(actionKind, text) {
+    if (!this._battle.world || !this._battle.localPlayerId) {
+      return;
+    }
+    const entity = this._battle.world.getEntity(this._battle.localPlayerId);
+    if (!entity) {
+      return;
+    }
+    const effectType =
+      actionKind === 'weapon'
+        ? 'weaponCast'
+        : actionKind === 'jump'
+          ? 'jumpRing'
+          : actionKind === 'switch_weapon'
+            ? 'counterBurst'
+            : 'skillCast';
+    this._pushDamageText(this._battle.localPlayerId, text, '#bfdbfe');
+    this._pushCombatEffect({
+      type: effectType,
+      playerId: entity.playerId,
+      roleKey: entity.roleKey,
+      until: now() + 220,
+    });
   }
 
   _drawButton(label, x, y, w, h, onPress, radius, fillStyle) {

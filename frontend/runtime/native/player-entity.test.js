@@ -70,10 +70,12 @@ test('switch weapon rotates loadout and exposes four manual skills', () => {
 
   assert.equal(player.weaponKey, 'sword');
   assert.equal(player.availableSkills.length, 4);
+  assert.equal(player.displayRole, '战士');
 
   player.applyInput({ move_x: 0, move_y: 0, actions: ['switch_weapon'] }, 0);
   assert.equal(player.weaponKey, 'wand');
-  assert.equal(player.displayRole, '法师');
+  assert.equal(player.displayRole, '战士');
+  assert.equal(player.displayWeapon, '魔杖');
 
   player.applyInput({ move_x: 0, move_y: 0, actions: ['skill4'] }, 1);
   assert.equal(player.currentActionKind, 'skill4');

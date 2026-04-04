@@ -118,6 +118,7 @@ test('battle buttons expose large attack button and staggered side actions', () 
   ]);
   assert.ok(buttons[0].radius > buttons[1].radius);
   assert.ok(buttons[3].cy < buttons[0].cy);
+  assert.ok(buttons[7].cx > buttons[5].cx);
 });
 
 test('battle touch handling triggers manual skills and releases held block', () => {
@@ -169,6 +170,7 @@ test('battle touch handling triggers manual skills and releases held block', () 
 test('battle HUD, effects and teardown track role skill and shield-counter state', () => {
   const { renderer, runtime } = createRenderer();
   renderer._battle.phase = 'playing';
+  renderer._battle.localPlayerId = 1;
   renderer._battle.cooldowns.weaponUntil = Date.now() + 400;
   renderer._battle.cooldowns.skill1Until = Date.now() + 700;
   renderer._battle.cooldowns.skill2Until = Date.now() + 400;
@@ -213,10 +215,12 @@ test('battle HUD, effects and teardown track role skill and shield-counter state
 
   renderer._drawBattleHud(renderer._battle, renderer._battle.world.localPlayer, { y: 84, h: 280 });
   renderer._syncActionEffects();
+  renderer._previewLocalAction('skill1', '技1');
 
   assert.ok(renderer.ctx.texts.some((text) => text.indexOf('技1 ') >= 0));
   assert.ok(renderer.ctx.texts.some((text) => text.indexOf('装配 法师 / 魔杖') >= 0));
   assert.ok(renderer._battle.effects.some((effect) => effect.type === 'nova'));
+  assert.ok(renderer._battle.damageTexts.some((item) => item.text === '技1'));
 
   renderer._pushCombatEffect({ type: 'parryShield', playerId: 1, roleKey: 'mage', until: Date.now() + 100 });
   renderer._drawBattleEffects({ x: 20, y: 84, w: 200, h: 200 });
