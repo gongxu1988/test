@@ -80,7 +80,16 @@ class MiniGameRenderer {
     this.canvas.width = Math.floor(this.width * this.pixelRatio);
     this.canvas.height = Math.floor(this.height * this.pixelRatio);
     this.ctx = this.canvas.getContext('2d');
+    if (!this.ctx) {
+      throw new Error('小游戏 Canvas 2D 上下文创建失败');
+    }
     this.ctx.scale(this.pixelRatio, this.pixelRatio);
+    console.log('[mini-renderer] canvas ready', {
+      width: this.width,
+      height: this.height,
+      pixelRatio: this.pixelRatio,
+    });
+    this._drawInitSplash();
 
     if (wxApi.onTouchStart) {
       wxApi.onTouchStart((event) => this._handleTouchStart(event));
@@ -112,8 +121,14 @@ class MiniGameRenderer {
       return;
     }
 
-    this._update();
-    this._draw();
+    try {
+      this._update();
+      this._draw();
+    } catch (error) {
+      console.error('[mini-renderer] frame failed:', error);
+      this._drawFatal(error);
+      return;
+    }
     this._frameRequest = this._requestFrame(() => this._loop());
   }
 
@@ -180,19 +195,7 @@ class MiniGameRenderer {
 
   _drawBackground(scene) {
     const ctx = this.ctx;
-    const gradient = ctx.createLinearGradient ? ctx.createLinearGradient(0, 0, this.width, this.height) : null;
-    if (gradient) {
-      if (scene === 'battle') {
-        gradient.addColorStop(0, '#08111f');
-        gradient.addColorStop(1, '#13253d');
-      } else {
-        gradient.addColorStop(0, '#0f172a');
-        gradient.addColorStop(1, '#1e293b');
-      }
-      ctx.fillStyle = gradient;
-    } else {
-      ctx.fillStyle = '#0f172a';
-    }
+    ctx.fillStyle = scene === 'battle' ? '#08111f' : '#0f172a';
     ctx.fillRect(0, 0, this.width, this.height);
   }
 
@@ -848,6 +851,11 @@ class MiniGameRenderer {
 
   _roundRect(x, y, w, h, r, fillStyle) {
     const ctx = this.ctx;
+    if (!ctx.arcTo) {
+      ctx.fillStyle = fillStyle;
+      ctx.fillRect(x, y, w, h);
+      return;
+    }
     ctx.beginPath();
     ctx.moveTo(x + r, y);
     ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -857,6 +865,32 @@ class MiniGameRenderer {
     ctx.closePath();
     ctx.fillStyle = fillStyle;
     ctx.fill();
+  }
+
+  _drawInitSplash() {
+    const ctx = this.ctx;
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(0, 0, this.width, this.height);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 26px sans-serif';
+    ctx.fillText('Renderer Ready', 20, 42);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '14px sans-serif';
+    ctx.fillText('如果你看到这行，说明画布已经可见。', 20, 68);
+  }
+
+  _drawFatal(error) {
+    if (!this.ctx) {
+      return;
+    }
+    const ctx = this.ctx;
+    ctx.fillStyle = '#7f1d1d';
+    ctx.fillRect(0, 0, this.width, this.height);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText('Renderer Error', 20, 42);
+    ctx.font = '14px sans-serif';
+    this._fillWrappedText(error && error.message ? error.message : String(error), 20, 72, this.width - 40, 18);
   }
 
   _fillWrappedText(text, x, y, maxWidth, lineHeight) {
