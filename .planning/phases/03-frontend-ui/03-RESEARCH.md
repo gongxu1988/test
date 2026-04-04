@@ -1,16 +1,16 @@
 # Phase 3: 前端基础界面 - Research
 
 **Researched:** 2026-04-03
-**Domain:** Cocos Creator 3.x + 微信前端工程 + TypeScript
+**Domain:** Cocos Creator 3.x + WeChat Mini Game + TypeScript
 **Confidence:** HIGH
 
 ## Summary
 
-当前仓库已经存在 `frontend/assets/scripts/` 下的前端代码和微信开发者工具项目配置（`project.config.json`），但未包含标准 `game.json` 入口文件。本阶段应基于现有 `frontend` 工程继续补齐登录页（LoginScene）、大厅页（LobbyScene）和房间详情页（RoomDetailScene）相关能力，而不是按全新标准小游戏模板重新搭建。
+当前仓库已经存在 `frontend/assets/scripts/` 下的前端代码和微信开发者工具项目配置。微信小游戏工程仍需要标准入口文件 `game.json` / `game.js`，本阶段应在现有 `frontend` 工程基础上补齐小游戏入口并继续完善登录页（LoginScene）、大厅页（LobbyScene）和房间详情页（RoomDetailScene）相关能力。
 
 前端通过 REST API（`wx.request` 或 `XMLHttpRequest`）与已完成的 Go 后端通信，WebSocket 连接用于房间内实时事件。微信小游戏平台有严格限制：主包 4MB、总包 30MB、不支持 `fetch` API、iOS 内存上限 1-1.4GB。
 
-**Primary recommendation:** 以当前 `frontend` 工程为基础继续开发，采用 `XMLHttpRequest` 封装 HTTP 请求层（跨平台兼容），WebSocket 使用标准 `WebSocket` 接口（微信环境自动适配），UI 基于内置组件（ScrollView + Layout + Prefab）实现，屏幕适配采用 720×1280 设计分辨率 + SafeArea 组件；不要把 `game.json` 当作当前任务的必备前提。
+**Primary recommendation:** 以当前 `frontend` 微信小游戏工程为基础继续开发，保留标准入口文件 `game.json` / `game.js`，采用 `XMLHttpRequest` 封装 HTTP 请求层（跨平台兼容），WebSocket 使用标准 `WebSocket` 接口（微信环境自动适配），UI 基于内置组件（ScrollView + Layout + Prefab）实现，屏幕适配采用 720×1280 设计分辨率 + SafeArea 组件。
 
 <user_constraints>
 ## User Constraints (from CONTEXT.md)
@@ -313,7 +313,7 @@ slideInFromRight(node: Node, duration: number = 0.25) {
 **How to avoid:**
 - TTF 字体做子集化（仅包含项目用到的字符），或使用微信系统字体作为 fallback
 - 图片使用 ASTC 压缩（Cocos 构建选项），比 PNG 体积减少 50%+
-- 若后续补齐小游戏打包入口，再评估是否通过分包配置拆分场景资源；当前仓库不应把 `game.json` 分包当作现成前提
+- 可通过 `game.json` 中的分包配置拆分场景资源；当前仓库至少需要保留该入口文件以承载后续小游戏配置
 - 开启 Cocos Creator 的"Start Scene Asset Bundle"选项加速首屏
 **Warning signs:** 构建产物 > 3MB 时需要关注。
 
@@ -494,7 +494,7 @@ interface RoomEvent {
 2. **后端 API BaseURL 配置**
    - What we know: 微信小游戏要求 HTTPS + 已备案域名
    - What's unclear: 开发环境和生产环境的 API 地址管理策略
-   - Recommendation: 优先通过现有前端配置模块或构建参数区分环境，不把 `game.json` 作为当前仓库的默认配置入口
+   - Recommendation: 通过现有前端配置模块、构建参数以及 `game.json` 共同区分环境，避免把环境切换逻辑散落到运行时代码中
 
 3. **房间卡片是否需要虚拟列表**
    - What we know: 分页 20 条，正常使用不会有海量数据

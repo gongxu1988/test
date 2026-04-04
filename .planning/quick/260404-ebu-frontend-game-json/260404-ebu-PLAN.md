@@ -11,6 +11,7 @@ files_modified:
   - .planning/phases/03-frontend-ui/03-RESEARCH.md
 autonomous: true
 requirements: [QUICK-260404]
+status: superseded_by_260404-ep0
 
 must_haves:
   truths:
@@ -25,6 +26,8 @@ must_haves:
       provides: "移除 game.json 假设后的前端研究结论"
       contains: "不要把 `game.json` 当作当前任务的必备前提"
 ---
+
+> Superseded: 该计划基于“当前仓库不需要 `game.json` / `game.js`”的错误前提，已由 quick task `260404-ep0` 纠正。后续实现和文档判断应以 `260404-ep0` 为准。
 
 <objective>
 修正仓库中关于 frontend 项目结构的错误假设，使后续计划、验证和部署说明都基于当前真实的 Cocos Creator + 微信开发者工具工程布局，而不是假设存在标准微信小游戏 `game.json` 入口。
