@@ -8,8 +8,8 @@ const SESSION_USER_ID_KEY = 'mini_runtime_user_id';
 
 const PROD_API_URL = 'https://REPLACE_WITH_CLOUD_DOMAIN.ap-shanghai.run.tcloudbase.com';
 const DEV_API_URL = 'http://127.0.0.1:8080';
-const DEFAULT_CLOUD_ENV_ID = '';
-const DEFAULT_CLOUD_SERVICE = 'REPLACE_WITH_CLOUD_SERVICE';
+const DEFAULT_CLOUD_ENV_ID = 'prod-2g7hirs35f17b2dc';
+const DEFAULT_CLOUD_SERVICE = 'golang-sw1s';
 
 function getWx() {
   return typeof wx !== 'undefined' ? wx : null;
