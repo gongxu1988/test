@@ -1,6 +1,11 @@
 'use strict';
 
 const config = require('./config');
+const DEFAULT_TIMEOUT = 15000;
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 function getWx() {
   return typeof wx !== 'undefined' ? wx : null;
@@ -81,13 +86,13 @@ function requestViaCloud(options, headers) {
         const message =
           (res.data && (res.data.error || res.data.message)) ||
           `HTTP ${res.statusCode}`;
-        const error = new Error(message);
+        const error = new Error(`${options.method || 'GET'} ${buildPath(options.path, options.query)} ${message}`);
         error.statusCode = res.statusCode;
         error.response = res.data;
         reject(error);
       },
       fail(err) {
-        reject(new Error((err && err.errMsg) || '云调用失败'));
+        reject(new Error(`${options.method || 'GET'} ${buildPath(options.path, options.query)} ${(err && err.errMsg) || '云调用失败'}`));
       },
     });
   });
@@ -104,7 +109,7 @@ function requestViaDirectHttp(options, headers) {
       url: buildUrl(options.path, options.query),
       method: options.method,
       data: options.data,
-      timeout: options.timeout || 8000,
+      timeout: options.timeout || DEFAULT_TIMEOUT,
       header: headers,
       success(res) {
         if (res.statusCode >= 200 && res.statusCode < 300) {
@@ -115,16 +120,56 @@ function requestViaDirectHttp(options, headers) {
         const message =
           (res.data && (res.data.error || res.data.message)) ||
           `HTTP ${res.statusCode}`;
-        const error = new Error(message);
+        const error = new Error(`${options.method || 'GET'} ${buildPath(options.path, options.query)} ${message}`);
         error.statusCode = res.statusCode;
         error.response = res.data;
         reject(error);
       },
       fail(err) {
-        reject(new Error((err && err.errMsg) || '请求失败'));
+        reject(new Error(`${options.method || 'GET'} ${buildPath(options.path, options.query)} ${(err && err.errMsg) || '请求失败'}`));
       },
     });
   });
+}
+
+function shouldRetry(error, options, attempt) {
+  if (attempt >= (options.retries || 0)) {
+    return false;
+  }
+
+  if (error && error.statusCode >= 500) {
+    return true;
+  }
+
+  const message = error && error.message ? error.message : '';
+  if (message.indexOf('timeout') !== -1) {
+    return true;
+  }
+  if (message.indexOf('fail') !== -1 && options.method === 'GET') {
+    return true;
+  }
+
+  return false;
+}
+
+async function requestWithRetry(requestFn, options, headers) {
+  let attempt = 0;
+  let lastError = null;
+
+  while (attempt <= (options.retries || 0)) {
+    try {
+      return await requestFn(options, headers);
+    } catch (error) {
+      lastError = error;
+      if (!shouldRetry(error, options, attempt)) {
+        throw error;
+      }
+      await sleep((attempt + 1) * 600);
+      attempt += 1;
+    }
+  }
+
+  throw lastError;
 }
 
 function request(options) {
@@ -139,13 +184,20 @@ function request(options) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const normalizedOptions = Object.assign({}, options, { method });
+  const normalizedOptions = Object.assign(
+    {
+      timeout: DEFAULT_TIMEOUT,
+      retries: method === 'GET' ? 1 : 0,
+    },
+    options,
+    { method }
+  );
 
   if (config.getTransportMode() === 'cloud-container') {
-    return requestViaCloud(normalizedOptions, headers);
+    return requestWithRetry(requestViaCloud, normalizedOptions, headers);
   }
 
-  return requestViaDirectHttp(normalizedOptions, headers);
+  return requestWithRetry(requestViaDirectHttp, normalizedOptions, headers);
 }
 
 module.exports = {

@@ -11,7 +11,14 @@ import (
 var DB *sql.DB
 
 func Init(host, port, user, password, dbname string) error {
-	dsn := fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?parseTime=true", user, password, host, port, dbname)
+	dsn := fmt.Sprintf(
+		"%s:%s@tcp(%s:%s)/%s?parseTime=true&timeout=5s&readTimeout=5s&writeTimeout=5s",
+		user,
+		password,
+		host,
+		port,
+		dbname,
+	)
 	var err error
 	DB, err = sql.Open("mysql", dsn)
 	if err != nil {

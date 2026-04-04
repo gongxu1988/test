@@ -95,11 +95,11 @@ class MiniGameRuntime {
       await this.login();
     }
 
-    await this.refreshRooms();
     await this.connectSocket();
 
     this._setPhase('ready');
     this._toast('链路已接通', 'success');
+    this._prefetchRooms();
     return this.snapshot();
   }
 
@@ -262,14 +262,28 @@ class MiniGameRuntime {
 
   async refreshRooms(query) {
     this._setPhase('list-rooms');
-    const rooms = await request({
-      method: 'GET',
-      path: '/api/rooms',
-      query: Object.assign({ page: 1, page_size: 20 }, query || {}),
-    });
-    this.state.rooms = Array.isArray(rooms) ? rooms : [];
-    this._log('info', '房间列表已刷新', { count: this.state.rooms.length });
-    return this.state.rooms;
+    try {
+      const rooms = await request({
+        method: 'GET',
+        path: '/api/rooms',
+        query: Object.assign({ page: 1, page_size: 20 }, query || {}),
+        timeout: 15000,
+        retries: 2,
+      });
+      this.state.rooms = Array.isArray(rooms) ? rooms : [];
+      if (this.state.lastError === '房间列表加载超时，可进入后手动刷新') {
+        this.state.lastError = '';
+      }
+      this._log('info', '房间列表已刷新', { count: this.state.rooms.length });
+      return this.state.rooms;
+    } catch (error) {
+      this.state.rooms = [];
+      this.state.lastError = '房间列表加载超时，可进入后手动刷新';
+      this._log('warn', '房间列表加载失败', {
+        message: error.message || String(error),
+      });
+      return [];
+    }
   }
 
   async createRoom(name, maxPlayers) {
@@ -567,6 +581,14 @@ class MiniGameRuntime {
       .catch((error) => {
         this._recordError(error.message || String(error));
       });
+  }
+
+  _prefetchRooms() {
+    this.refreshRooms().catch((error) => {
+      this._log('warn', '后台预加载房间失败', {
+        message: error.message || String(error),
+      });
+    });
   }
 
   _emitEvent(eventType, payload) {
