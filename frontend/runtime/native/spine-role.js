@@ -51,115 +51,117 @@ function loadImage(url) {
   });
 }
 
-function normalizeAnimationName(name) {
-  return String(name || '').trim().toLowerCase();
-}
-
-function getStateAnimationKey(state) {
-  switch (state) {
-    case 'moving':
-      return 'run';
-    case 'jumping':
-    case 'dodging':
-      return 'jump';
-    case 'attack_startup':
-    case 'attack_active':
-    case 'attack_recovery':
-      return 'weapon';
-    case 'stunned':
-      return 'hurt';
-    case 'dead':
-      return 'dead';
-    case 'blocking':
-    case 'idle':
-    default:
-      return 'idle';
+function pickFirstAvailable(available, candidates, fallback) {
+  for (let index = 0; index < candidates.length; index += 1) {
+    if (available.has(candidates[index])) {
+      return candidates[index];
+    }
   }
+  return fallback;
 }
 
-function buildAnimationCatalog(animationEntries, aliases) {
-  const resolvedAliases = aliases || config.getRoleSpineAnimationAliases();
-  const animationNames = (animationEntries || [])
-    .map((entry) => (entry && entry.name ? entry.name : entry))
-    .filter(Boolean);
-  const normalizedNameMap = new Map();
-  animationNames.forEach((name) => {
-    normalizedNameMap.set(normalizeAnimationName(name), name);
-  });
+function resolveAnimationCatalog(available, aliases) {
+  const idle = pickFirstAvailable(available, aliases.idle || ['idle'], 'idle');
+  const run = pickFirstAvailable(available, aliases.run || ['walk', 'run'], idle);
+  const jump = pickFirstAvailable(available, aliases.jump || ['climbdown', 'skill1'], idle);
+  const hurt = pickFirstAvailable(available, aliases.hurt || ['hurt'], idle);
+  const dead = pickFirstAvailable(available, aliases.dead || ['die'], hurt);
+  const attackVariants = (aliases.attackVariants || []).map((variant) => ({
+    startup: pickFirstAvailable(available, variant.startup || [], idle),
+    active: pickFirstAvailable(available, variant.active || [], idle),
+    recovery: pickFirstAvailable(available, variant.recovery || [], idle),
+  }));
 
-  const catalog = {
-    availableNames: animationNames.slice(),
-    byKey: {},
-    first: animationNames[0] || null,
-  };
-
-  Object.keys(resolvedAliases).forEach((key) => {
-    const alias = resolvedAliases[key];
-    const matchedCandidate = (alias.candidates || []).find((candidate) => normalizedNameMap.has(normalizeAnimationName(candidate)));
-    catalog.byKey[key] = {
-      key,
-      name: matchedCandidate ? normalizedNameMap.get(normalizeAnimationName(matchedCandidate)) : null,
-      loop: alias.loop !== false,
-      mixDuration: Number(alias.mixDuration || 0),
-      jumpHeightPx: Number(alias.jumpHeightPx || 0),
-      fallback: alias.fallback || 'idle',
-    };
-  });
-
-  function resolveFallbackName(key, visited) {
-    const entry = catalog.byKey[key];
-    if (!entry) {
-      return catalog.first;
-    }
-    if (entry.name) {
-      return entry.name;
-    }
-    if (visited.has(key)) {
-      return catalog.first;
-    }
-
-    visited.add(key);
-    if (entry.fallback === 'first') {
-      return catalog.first;
-    }
-    if (catalog.byKey[entry.fallback]) {
-      return resolveFallbackName(entry.fallback, visited);
-    }
-    return catalog.first;
-  }
-
-  Object.keys(catalog.byKey).forEach((key) => {
-    catalog.byKey[key].name = resolveFallbackName(key, new Set());
-  });
-
-  return catalog;
-}
-
-function resolveAnimationSpec(entity, catalog, aliases) {
-  const resolvedCatalog = catalog || buildAnimationCatalog([], aliases);
-  const key = getStateAnimationKey(entity && entity.state);
-  const entry = resolvedCatalog.byKey[key] || resolvedCatalog.byKey.idle || {
-    name: resolvedCatalog.first,
-    loop: true,
-    mixDuration: 0,
-    jumpHeightPx: 0,
-  };
-
-  let yOffsetPx = 0;
-  if (key === 'jump') {
-    const duration = Math.max(1, GameConfig.JUMP_DURATION);
-    const progress = Math.min(1, Math.max(0, (Number(entity && entity.stateFrames) + 1) / duration));
-    const arc = progress <= 0.5 ? progress / 0.5 : (1 - progress) / 0.5;
-    yOffsetPx = Math.round(Math.max(0, arc) * (entry.jumpHeightPx || GameConfig.JUMP_HEIGHT_PX || 0));
+  if (attackVariants.length === 0) {
+    attackVariants.push({
+      startup: idle,
+      active: idle,
+      recovery: idle,
+    });
   }
 
   return {
-    key,
-    name: entry.name || resolvedCatalog.first,
-    loop: entry.loop,
-    mixDuration: entry.mixDuration,
-    yOffsetPx,
+    idle,
+    run,
+    jump,
+    hurt,
+    dead,
+    attackVariants,
   };
+}
+
+function computeAirborneOffset(entity) {
+  if (!entity || !entity.state) {
+    return 0;
+  }
+
+  let duration = 0;
+  let height = 0;
+  if (entity.state === 'jumping') {
+    duration = GameConfig.JUMP_DURATION;
+    height = GameConfig.JUMP_HEIGHT_PX;
+  } else if (entity.state === 'dodging') {
+    duration = GameConfig.DODGE_DURATION;
+    height = Math.max(8, Math.round(GameConfig.JUMP_HEIGHT_PX * 0.7));
+  }
+
+  if (duration <= 0 || height <= 0) {
+    return 0;
+  }
+
+  const frame = Math.min(duration, Math.max(0, Number(entity.stateFrames || 0) + 1));
+  return Math.sin((frame / duration) * Math.PI) * height;
+}
+
+function getEntityAnimationSpec(entity, resolved, instance) {
+  const spec = {
+    name: resolved.idle,
+    loop: true,
+    timeScale: 1,
+    yOffset: computeAirborneOffset(entity),
+  };
+
+  switch (entity.state) {
+    case 'moving':
+      spec.name = resolved.run;
+      return spec;
+    case 'jumping':
+      spec.name = resolved.jump;
+      spec.loop = false;
+      spec.timeScale = 1.5;
+      return spec;
+    case 'dodging':
+      spec.name = resolved.jump;
+      spec.loop = false;
+      spec.timeScale = 2.1;
+      return spec;
+    case 'attack_startup':
+      instance.attackVariantIndex = (instance.attackVariantIndex + 1) % resolved.attackVariants.length;
+      spec.name = resolved.attackVariants[instance.attackVariantIndex].startup;
+      spec.loop = false;
+      spec.timeScale = 1.35;
+      return spec;
+    case 'attack_active':
+      spec.name = resolved.attackVariants[instance.attackVariantIndex].active;
+      spec.loop = false;
+      spec.timeScale = 1.5;
+      return spec;
+    case 'attack_recovery':
+      spec.name = resolved.attackVariants[instance.attackVariantIndex].recovery;
+      spec.loop = false;
+      spec.timeScale = 1.25;
+      return spec;
+    case 'stunned':
+      spec.name = resolved.hurt;
+      spec.loop = false;
+      return spec;
+    case 'dead':
+      spec.name = resolved.dead;
+      spec.loop = false;
+      return spec;
+    default:
+      return spec;
+  }
 }
 
 class SpineRoleRenderer {
@@ -169,9 +171,9 @@ class SpineRoleRenderer {
     this._loadPromise = null;
     this._isReady = false;
     this._skeletonData = null;
+    this._resolvedAnimations = null;
     this._baseBounds = { width: 1, height: 1 };
     this._instances = new Map();
-    this._animationCatalog = buildAnimationCatalog([]);
     this._renderer = new spine.SkeletonRenderer(ctx);
     this._renderer.triangleRendering = true;
   }
@@ -195,15 +197,15 @@ class SpineRoleRenderer {
     }
 
     const instance = this._getInstance(entity.playerId);
-    const animation = resolveAnimationSpec(entity, this._animationCatalog);
-    if (!animation.name) {
-      return false;
-    }
-    if (instance.animationName !== animation.name || instance.loop !== animation.loop) {
-      instance.stateData.defaultMix = animation.mixDuration;
-      instance.animationState.setAnimation(0, animation.name, animation.loop);
+    const animation = getEntityAnimationSpec(entity, this._resolvedAnimations, instance);
+    if (instance.animationName !== animation.name || instance.loop !== animation.loop || instance.state !== entity.state) {
+      const track = instance.animationState.setAnimation(0, animation.name, animation.loop);
+      if (track) {
+        track.timeScale = animation.timeScale;
+      }
       instance.animationName = animation.name;
       instance.loop = animation.loop;
+      instance.state = entity.state;
     }
 
     const now = Date.now() / 1000;
@@ -218,7 +220,7 @@ class SpineRoleRenderer {
     const scaleX = entity.facingRight ? scale : -scale;
 
     instance.skeleton.x = x;
-    instance.skeleton.y = y + targetHeight * 0.42 - animation.yOffsetPx;
+    instance.skeleton.y = y + targetHeight * 0.42 - animation.yOffset;
     instance.skeleton.scaleX = scaleX;
     instance.skeleton.scaleY = -scale;
     instance.skeleton.updateWorldTransform(spine.Physics.update);
@@ -239,17 +241,15 @@ class SpineRoleRenderer {
     const stateData = new spine.AnimationStateData(skeleton.data);
     stateData.defaultMix = 0.12;
     const animationState = new spine.AnimationState(stateData);
-    const idleSpec = resolveAnimationSpec({ state: 'idle', stateFrames: 0 }, this._animationCatalog);
-    if (idleSpec.name) {
-      animationState.setAnimation(0, idleSpec.name, idleSpec.loop);
-    }
+    animationState.setAnimation(0, this._resolvedAnimations.idle, true);
 
     const instance = {
       skeleton,
-      stateData,
       animationState,
-      animationName: idleSpec.name,
-      loop: idleSpec.loop,
+      attackVariantIndex: -1,
+      animationName: this._resolvedAnimations.idle,
+      loop: true,
+      state: 'idle',
       lastFrameAt: Date.now() / 1000,
     };
     this._instances.set(key, instance);
@@ -280,9 +280,9 @@ class SpineRoleRenderer {
     const bounds = probe.getBoundsRect ? probe.getBoundsRect() : { width: 1, height: 1 };
 
     this._skeletonData = skeletonData;
-    this._animationCatalog = buildAnimationCatalog(
-      skeletonData.animations || [],
-      assets.animationAliases || config.getRoleSpineAnimationAliases()
+    this._resolvedAnimations = resolveAnimationCatalog(
+      new Set((skeletonData.animations || []).map((animation) => animation.name)),
+      config.getRoleSpineAnimationAliases()
     );
     this._baseBounds = {
       width: bounds.width || 1,
@@ -293,15 +293,15 @@ class SpineRoleRenderer {
       width: this._baseBounds.width,
       height: this._baseBounds.height,
       animations: skeletonData.animations ? skeletonData.animations.length : 0,
-      resolvedAnimations: this._animationCatalog.byKey,
+      resolved: this._resolvedAnimations,
     });
     return true;
   }
 }
 
 module.exports = {
-  buildAnimationCatalog,
-  getStateAnimationKey,
-  resolveAnimationSpec,
   SpineRoleRenderer,
+  resolveAnimationCatalog,
+  computeAirborneOffset,
+  getEntityAnimationSpec,
 };

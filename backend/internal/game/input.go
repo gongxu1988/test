@@ -2,6 +2,8 @@ package game
 
 var validActions = map[string]bool{
 	"attack": true,
+	"weapon": true,
+	"jump":   true,
 	"dodge":  true,
 	"block":  true,
 }

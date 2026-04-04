@@ -5,6 +5,7 @@ const { GameConfig } = require('./native/game-config');
 const { GameWorld } = require('./native/game-world');
 const { InputManager } = require('./native/input-manager');
 const { FrameSyncManager } = require('./native/frame-sync-manager');
+const { SpineRoleRenderer, computeAirborneOffset } = require('./native/spine-role');
 const { formatRelativeTime } = require('./native/time-util');
 
 function getWx() {
@@ -33,6 +34,7 @@ class MiniGameRenderer {
     this._blockTouchId = null;
 
     this._input = new InputManager();
+    this._spineRole = null;
     this._battle = {
       active: false,
       roomId: 0,
@@ -46,6 +48,8 @@ class MiniGameRenderer {
       damageTexts: [],
       cooldowns: {
         attackUntil: 0,
+        weaponUntil: 0,
+        jumpUntil: 0,
         dodgeUntil: 0,
       },
     };
@@ -116,6 +120,19 @@ class MiniGameRenderer {
     this.runtime.onEvent('game_countdown', this._handlers.gameCountdown);
     this.runtime.onEvent('game_over', this._handlers.gameOver);
     this.runtime.onEvent('room_closed', this._handlers.roomClosed);
+
+    this._spineRole = new SpineRoleRenderer(this.ctx, (level, message, meta) => {
+      if (this.runtime && this.runtime._log) {
+        this.runtime._log(level, message, meta);
+      }
+    });
+    this._spineRole.preload().catch((error) => {
+      if (this.runtime && this.runtime._log) {
+        this.runtime._log('warn', '骨骼角色资源加载失败', {
+          message: error.message || String(error),
+        });
+      }
+    });
 
     this._running = true;
     this._loop();
@@ -350,8 +367,12 @@ class MiniGameRenderer {
 
     if (battle.world) {
       battle.world.getAllEntities().forEach((entity) => {
-        const position = this._mapToArena(entity.posX, entity.posY, arena);
         const radius = entity.playerId === battle.localPlayerId ? 14 : 12;
+        const position = this._clampArenaPosition(
+          this._mapToArena(entity.posX, entity.posY, arena),
+          arena,
+          radius + 2
+        );
         let color = '#cbd5e1';
         if (!entity.isAlive) {
           color = '#475569';
@@ -361,12 +382,21 @@ class MiniGameRenderer {
           color = '#f87171';
         }
 
-        ctx.beginPath();
-        ctx.fillStyle = color;
-        ctx.arc(position.x, position.y, radius, 0, Math.PI * 2);
-        ctx.fill();
+        const drewSpine =
+          this._spineRole &&
+          this._spineRole.drawEntity(entity, position.x, position.y, {
+            height: entity.playerId === battle.localPlayerId ? 92 : 84,
+          });
 
-        if (entity.state.indexOf('attack') === 0) {
+        if (!drewSpine) {
+          const airborneOffset = computeAirborneOffset(entity);
+          ctx.beginPath();
+          ctx.fillStyle = color;
+          ctx.arc(position.x, position.y - airborneOffset, radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        if (!drewSpine && entity.state.indexOf('attack') === 0) {
           ctx.strokeStyle = '#fbbf24';
           ctx.lineWidth = 3;
           ctx.stroke();
@@ -408,8 +438,10 @@ class MiniGameRenderer {
     ctx.fillText(`生命值: ${localPlayer ? localPlayer.hp : '-'}`, 34, panelY + 94);
 
     const rightX = this.width / 2 + 14;
-    ctx.fillText(`攻击冷却: ${Math.max(0, Math.ceil((battle.cooldowns.attackUntil - now()) / 100) / 10)}s`, rightX, panelY + 50);
-    ctx.fillText(`闪避冷却: ${Math.max(0, Math.ceil((battle.cooldowns.dodgeUntil - now()) / 100) / 10)}s`, rightX, panelY + 72);
+    const weaponUntil = battle.cooldowns.weaponUntil || battle.cooldowns.attackUntil;
+    const jumpUntil = battle.cooldowns.jumpUntil || battle.cooldowns.dodgeUntil;
+    ctx.fillText(`武器冷却: ${Math.max(0, Math.ceil((weaponUntil - now()) / 100) / 10)}s`, rightX, panelY + 50);
+    ctx.fillText(`跳跃冷却: ${Math.max(0, Math.ceil((jumpUntil - now()) / 100) / 10)}s`, rightX, panelY + 72);
     ctx.fillText(`阶段: ${battle.phase}`, rightX, panelY + 94);
   }
 
@@ -599,6 +631,10 @@ class MiniGameRenderer {
     this._battle.countdown = 3;
     this._battle.result = null;
     this._battle.damageTexts = [];
+    this._battle.cooldowns.attackUntil = 0;
+    this._battle.cooldowns.weaponUntil = 0;
+    this._battle.cooldowns.jumpUntil = 0;
+    this._battle.cooldowns.dodgeUntil = 0;
     this._input.reset();
   }
 
@@ -617,6 +653,8 @@ class MiniGameRenderer {
     this._battle.result = null;
     this._battle.damageTexts = [];
     this._battle.cooldowns.attackUntil = 0;
+    this._battle.cooldowns.weaponUntil = 0;
+    this._battle.cooldowns.jumpUntil = 0;
     this._battle.cooldowns.dodgeUntil = 0;
     this._joystickTouchId = null;
     this._blockTouchId = null;
@@ -682,6 +720,7 @@ class MiniGameRenderer {
     for (let i = 0; i < touches.length; i += 1) {
       const touch = touches[i];
       const identifier = touch.identifier;
+      let releasedHeldBlock = false;
 
       if (identifier === this._joystickTouchId) {
         this._joystickTouchId = null;
@@ -692,10 +731,11 @@ class MiniGameRenderer {
       if (identifier === this._blockTouchId) {
         this._blockTouchId = null;
         this._input.setActionHeld('block', false);
+        releasedHeldBlock = true;
       }
 
       const button = this.buttons.find((item) => item.id && this._pointInRect(touch.clientX, touch.clientY, item));
-      if (button && button.onRelease) {
+      if (button && button.onRelease && !(releasedHeldBlock && button.id === 'block')) {
         button.onRelease();
       }
     }
@@ -744,7 +784,10 @@ class MiniGameRenderer {
       x: nx * (clamped / joystick.outerRadius),
       y: ny * (clamped / joystick.outerRadius),
     };
-    this._input.setMove(Math.round(this._joystickVector.x * FP_SCALE), Math.round(this._joystickVector.y * FP_SCALE));
+    this._input.setMove(
+      Math.round(this._joystickVector.x * FP_SCALE),
+      Math.round(-this._joystickVector.y * FP_SCALE)
+    );
   }
 
   _getJoystickBounds() {
@@ -758,39 +801,43 @@ class MiniGameRenderer {
 
   _getBattleButtons() {
     const y = this.height - 94;
-    const attackUntil = this._battle.cooldowns.attackUntil;
-    const dodgeUntil = this._battle.cooldowns.dodgeUntil;
+    const weaponUntil = this._battle.cooldowns.weaponUntil || this._battle.cooldowns.attackUntil;
+    const jumpUntil = this._battle.cooldowns.jumpUntil || this._battle.cooldowns.dodgeUntil;
 
     return [
       {
-        id: 'attack',
-        label: '攻',
+        id: 'weapon',
+        label: '武',
         cx: this.width - 78,
         cy: y,
         radius: 28,
         color: '#dc2626',
-        disabled: () => attackUntil > now(),
+        disabled: () => weaponUntil > now(),
         onPress: () => {
-          if (attackUntil > now()) {
+          if (weaponUntil > now()) {
             return;
           }
-          this._battle.cooldowns.attackUntil = now() + 600;
+          const until = now() + 600;
+          this._battle.cooldowns.attackUntil = until;
+          this._battle.cooldowns.weaponUntil = until;
           this._input.triggerAction('attack');
         },
       },
       {
-        id: 'dodge',
-        label: '闪',
+        id: 'jump',
+        label: '跳',
         cx: this.width - 138,
         cy: y + 26,
         radius: 24,
         color: '#2563eb',
-        disabled: () => dodgeUntil > now(),
+        disabled: () => jumpUntil > now(),
         onPress: () => {
-          if (dodgeUntil > now()) {
+          if (jumpUntil > now()) {
             return;
           }
-          this._battle.cooldowns.dodgeUntil = now() + 1000;
+          const until = now() + 1000;
+          this._battle.cooldowns.jumpUntil = until;
+          this._battle.cooldowns.dodgeUntil = until;
           this._input.triggerAction('dodge');
         },
       },
@@ -827,6 +874,13 @@ class MiniGameRenderer {
     return {
       x: arena.x + (fpToFloat(posX) / mapWidth) * arena.w,
       y: arena.y + arena.h - (fpToFloat(posY) / mapHeight) * arena.h,
+    };
+  }
+
+  _clampArenaPosition(position, arena, padding) {
+    return {
+      x: Math.min(arena.x + arena.w - padding, Math.max(arena.x + padding, position.x)),
+      y: Math.min(arena.y + arena.h - padding, Math.max(arena.y + padding, position.y)),
     };
   }
 

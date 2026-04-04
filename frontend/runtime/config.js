@@ -13,7 +13,7 @@ const DEFAULT_CLOUD_SERVICE = 'golang-sw1s';
 const ROLE_SPINE_ATLAS_URL = 'https://7072-prod-2g7hirs35f17b2dc-1418847508.tcb.qcloud.la/role/2938.atlas';
 const ROLE_SPINE_JSON_URL = 'https://7072-prod-2g7hirs35f17b2dc-1418847508.tcb.qcloud.la/role/2938.json';
 const ROLE_SPINE_IMAGE_URL = 'https://7072-prod-2g7hirs35f17b2dc-1418847508.tcb.qcloud.la/role/2938.png';
-const ROLE_SPINE_ANIMATION_ALIASES = {
+const ROLE_SPINE_ANIMATION_ALIASES = Object.freeze({
   idle: ['idle'],
   run: ['walk', 'run'],
   jump: ['climbdown', 'climbuptoidle', 'skill1'],
@@ -41,50 +41,6 @@ const ROLE_SPINE_ANIMATION_ALIASES = {
       recovery: ['skill_combo2', 'idle'],
     },
   ],
-};
-const ROLE_SPINE_ANIMATION_ALIASES = Object.freeze({
-  idle: {
-    candidates: ['idle', 'Idle', 'stand', 'wait'],
-    fallback: 'first',
-    loop: true,
-    mixDuration: 0.12,
-    jumpHeightPx: 0,
-  },
-  run: {
-    candidates: ['run', 'walk', 'move', 'running'],
-    fallback: 'idle',
-    loop: true,
-    mixDuration: 0.1,
-    jumpHeightPx: 0,
-  },
-  jump: {
-    candidates: ['jump', 'Jump', 'jump_start', 'jump_loop', 'dodge', 'roll'],
-    fallback: 'run',
-    loop: false,
-    mixDuration: 0.08,
-    jumpHeightPx: 18,
-  },
-  weapon: {
-    candidates: ['weapon', 'skill_combo1', 'attack', 'attack1', 'slash', 'atk'],
-    fallback: 'idle',
-    loop: false,
-    mixDuration: 0.06,
-    jumpHeightPx: 0,
-  },
-  hurt: {
-    candidates: ['hurt', 'hit', 'damage'],
-    fallback: 'idle',
-    loop: false,
-    mixDuration: 0.05,
-    jumpHeightPx: 0,
-  },
-  dead: {
-    candidates: ['die', 'dead', 'death'],
-    fallback: 'idle',
-    loop: false,
-    mixDuration: 0,
-    jumpHeightPx: 0,
-  },
 });
 
 function getWx() {

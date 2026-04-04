@@ -152,7 +152,7 @@ func TestInputValidation(t *testing.T) {
 		PlayerID: 1,
 		MoveX:    2000,
 		MoveY:    -1500,
-		Actions:  []string{"attack", "fly", "dodge"},
+		Actions:  []string{"attack", "weapon", "jump", "fly", "dodge"},
 	}
 	input.Validate()
 
@@ -163,13 +163,13 @@ func TestInputValidation(t *testing.T) {
 		t.Errorf("expected MoveY clamped to -1000, got %d", input.MoveY)
 	}
 
-	validActions := map[string]bool{"attack": true, "dodge": true, "block": true}
+	validActions := map[string]bool{"attack": true, "weapon": true, "jump": true, "dodge": true, "block": true}
 	for _, a := range input.Actions {
 		if !validActions[a] {
 			t.Errorf("invalid action %q should have been filtered", a)
 		}
 	}
-	if len(input.Actions) != 2 {
-		t.Errorf("expected 2 valid actions, got %d", len(input.Actions))
+	if len(input.Actions) != 4 {
+		t.Errorf("expected 4 valid actions, got %d", len(input.Actions))
 	}
 }

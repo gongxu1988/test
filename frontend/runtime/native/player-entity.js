@@ -56,9 +56,11 @@ class PlayerEntity {
         case 'weapon':
           this._tryAttack();
           break;
-        case 'dodge':
         case 'jump':
           this._tryJump(moveX, moveY);
+          break;
+        case 'dodge':
+          this._tryDodge();
           break;
         case 'block':
           this._tryBlock(currentFrame);
@@ -95,9 +97,11 @@ class PlayerEntity {
         this.posX += dx;
         this.posY += dy;
       }
-    } else if (this.state === PlayerState.Jumping || this.state === PlayerState.Dodging) {
+    } else if (this.state === PlayerState.Jumping) {
       this.posX += fpMul(this.jumpVectorX, GameConfig.JUMP_SPEED);
       this.posY += fpMul(this.jumpVectorY, GameConfig.JUMP_SPEED);
+    } else if (this.state === PlayerState.Dodging) {
+      this.posX += this.facingRight ? GameConfig.DODGE_SPEED : -GameConfig.DODGE_SPEED;
     }
 
     this.posX = fpClamp(this.posX, GameConfig.PLAYER_HURTBOX.halfWidth, GameConfig.MAP_WIDTH - GameConfig.PLAYER_HURTBOX.halfWidth);
@@ -128,14 +132,19 @@ class PlayerEntity {
         }
         break;
       case PlayerState.Jumping:
-      case PlayerState.Dodging:
-        this.isInvincible = this.stateFrames <= GameConfig.IFRAME_DURATION;
         if (this.stateFrames >= GameConfig.JUMP_DURATION) {
           this.state = this._lastMoveActive ? PlayerState.Moving : PlayerState.Idle;
           this.stateFrames = 0;
-          this.isInvincible = false;
           this.jumpVectorX = 0;
           this.jumpVectorY = 0;
+        }
+        break;
+      case PlayerState.Dodging:
+        this.isInvincible = this.stateFrames <= GameConfig.IFRAME_DURATION;
+        if (this.stateFrames >= GameConfig.DODGE_DURATION) {
+          this.state = PlayerState.Idle;
+          this.stateFrames = 0;
+          this.isInvincible = false;
         }
         break;
       case PlayerState.Stunned:
@@ -208,7 +217,7 @@ class PlayerEntity {
     }
     this.state = PlayerState.Jumping;
     this.stateFrames = 0;
-    this.isInvincible = true;
+    this.isInvincible = false;
     if (moveX > 0) {
       this.facingRight = true;
     } else if (moveX < 0) {
@@ -224,6 +233,15 @@ class PlayerEntity {
 
     this.jumpVectorX = this.facingRight ? 1 : -1;
     this.jumpVectorY = 0;
+  }
+
+  _tryDodge() {
+    if (!this._canAct()) {
+      return;
+    }
+    this.state = PlayerState.Dodging;
+    this.stateFrames = 0;
+    this.isInvincible = true;
   }
 
   _tryBlock(currentFrame) {
