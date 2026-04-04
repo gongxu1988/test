@@ -1,6 +1,7 @@
 package ws
 
 import (
+	"encoding/json"
 	"log"
 	"time"
 
@@ -46,6 +47,9 @@ func (c *Client) GetRoomID() int64 {
 
 func (c *Client) ReadPump() {
 	defer func() {
+		if c.roomID > 0 {
+			c.hub.GetBroadcaster().Unsubscribe(c.roomID, c)
+		}
 		c.hub.Unregister(c)
 		c.conn.Close()
 	}()
@@ -66,6 +70,18 @@ func (c *Client) ReadPump() {
 			return
 		}
 		c.hub.HandleMessage(c, message)
+	}
+}
+
+func (c *Client) SendJSON(payload any) {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return
+	}
+
+	select {
+	case c.send <- data:
+	default:
 	}
 }
 

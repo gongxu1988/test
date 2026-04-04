@@ -26,8 +26,16 @@ class MiniGameRuntime {
       },
       health: null,
       rooms: [],
+      currentRoom: null,
       socketStatus: 'idle',
       events: [],
+      game: {
+        state: 'idle',
+        countdown: 0,
+        startData: null,
+        lastFrame: null,
+        result: null,
+      },
       logs: [],
       lastError: '',
     };
@@ -273,7 +281,9 @@ class MiniGameRuntime {
         max_players: maxPlayers || 2,
       },
     });
+    this.state.currentRoom = room;
     this._log('info', '创建房间成功', room);
+    await this.subscribeRoom(room.id);
     await this.refreshRooms();
     return room;
   }
@@ -292,6 +302,9 @@ class MiniGameRuntime {
       token: this.state.session.token,
       data: {},
     });
+    this.state.currentRoom = room;
+    await this.subscribeRoom(room.id);
+    await this.refreshRooms();
     this._log('info', '加入房间成功', room);
     return room;
   }
@@ -303,6 +316,11 @@ class MiniGameRuntime {
       token: this.state.session.token,
       data: {},
     });
+    if (this.state.currentRoom && this.state.currentRoom.id === roomId) {
+      this.unsubscribeRoom();
+      this.state.currentRoom = null;
+    }
+    await this.refreshRooms();
     this._log('info', '离开房间成功', result);
     return result;
   }
@@ -314,6 +332,9 @@ class MiniGameRuntime {
       token: this.state.session.token,
       data: {},
     });
+    if (this.state.currentRoom && this.state.currentRoom.id === roomId) {
+      this.state.currentRoom.status = 'playing';
+    }
     this._log('info', '开始游戏请求已发送', result);
     return result;
   }
@@ -337,6 +358,7 @@ class MiniGameRuntime {
           if (this.state.events.length > 50) {
             this.state.events.shift();
           }
+          this._handleSocketMessage(payload);
           this._log('info', '收到 WebSocket 消息', payload);
         },
       });
@@ -360,6 +382,38 @@ class MiniGameRuntime {
 
     this._socket.close();
     this.state.socketStatus = 'closed';
+  }
+
+  async subscribeRoom(roomId) {
+    if (!roomId) {
+      throw new Error('缺少 roomId，无法订阅房间');
+    }
+
+    if (!this._socket || this.state.socketStatus !== 'open') {
+      await this.connectSocket();
+    }
+
+    this._socket.send({
+      type: 'subscribe_room',
+      data: {
+        room_id: roomId,
+      },
+    });
+    this.state.currentRoom = await this.getRoom(roomId);
+    this._log('info', '已发送房间订阅请求', { roomId });
+    return this.state.currentRoom;
+  }
+
+  unsubscribeRoom() {
+    if (!this._socket || this.state.socketStatus !== 'open') {
+      return;
+    }
+
+    this._socket.send({
+      type: 'unsubscribe_room',
+      data: {},
+    });
+    this._log('info', '已发送房间取消订阅请求');
   }
 
   setApiBaseUrl(url) {
@@ -412,6 +466,62 @@ class MiniGameRuntime {
     this.disconnectSocket();
     this._clearSession();
     this._log('info', '已清除本地会话');
+  }
+
+  _handleSocketMessage(payload) {
+    const type = payload && payload.type;
+    const data = payload && payload.data;
+
+    switch (type) {
+      case 'room_subscribed':
+        if (data && data.room_id) {
+          this._refreshCurrentRoom(data.room_id);
+        }
+        break;
+      case 'player_joined':
+      case 'player_left':
+      case 'room_status_changed':
+      case 'room_closed':
+        if (this.state.currentRoom && this.state.currentRoom.id) {
+          this._refreshCurrentRoom(this.state.currentRoom.id);
+        }
+        this.refreshRooms().catch((error) => {
+          this._recordError(error.message || String(error));
+        });
+        break;
+      case 'game_start':
+        this.state.game.state = 'started';
+        this.state.game.startData = data || null;
+        break;
+      case 'game_countdown':
+        this.state.game.state = 'countdown';
+        this.state.game.countdown = Number((data && data.count) || 0);
+        break;
+      case 'frame_data':
+        this.state.game.state = 'running';
+        this.state.game.lastFrame = data || null;
+        break;
+      case 'game_over':
+      case 'game_result':
+        this.state.game.state = 'finished';
+        this.state.game.result = data || null;
+        break;
+      case 'room_unsubscribed':
+        this.state.currentRoom = null;
+        break;
+      default:
+        break;
+    }
+  }
+
+  _refreshCurrentRoom(roomId) {
+    this.getRoom(roomId)
+      .then((room) => {
+        this.state.currentRoom = room;
+      })
+      .catch((error) => {
+        this._recordError(error.message || String(error));
+      });
   }
 
   snapshot() {

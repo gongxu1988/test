@@ -1,6 +1,14 @@
 'use strict';
 
 const runtime = require('./runtime/app');
+const { MiniGameRenderer } = require('./runtime/renderer');
+
+try {
+  const renderer = new MiniGameRenderer(runtime);
+  renderer.start();
+} catch (error) {
+  console.error('[mini-renderer] start failed:', error);
+}
 
 runtime.bootstrap().catch((error) => {
   console.error('[mini-runtime] bootstrap failed:', error);

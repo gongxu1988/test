@@ -1,9 +1,11 @@
 package ws
 
 import (
+	"context"
 	"encoding/json"
 	"sync"
 
+	"github.com/gongxu/wechat-backend/internal/db"
 	"github.com/gongxu/wechat-backend/internal/game"
 )
 
@@ -98,6 +100,52 @@ func (h *Hub) HandleMessage(client *Client, message []byte) {
 	}
 
 	switch msg.Type {
+	case "subscribe_room":
+		var subscribeMsg struct {
+			Type string `json:"type"`
+			Data struct {
+				RoomID int64 `json:"room_id"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(message, &subscribeMsg); err != nil {
+			return
+		}
+
+		roomID := subscribeMsg.Data.RoomID
+		if roomID <= 0 || !h.canSubscribeRoom(client.userID, roomID) {
+			client.SendJSON(map[string]any{
+				"type": "room_subscribe_failed",
+				"data": map[string]any{
+					"room_id": roomID,
+				},
+			})
+			return
+		}
+
+		if client.roomID > 0 && client.roomID != roomID {
+			h.broadcaster.Unsubscribe(client.roomID, client)
+		}
+
+		client.SetRoomID(roomID)
+		h.broadcaster.Subscribe(roomID, client)
+		client.SendJSON(map[string]any{
+			"type": "room_subscribed",
+			"data": map[string]any{
+				"room_id": roomID,
+			},
+		})
+	case "unsubscribe_room":
+		if client.roomID > 0 {
+			roomID := client.roomID
+			h.broadcaster.Unsubscribe(roomID, client)
+			client.SetRoomID(0)
+			client.SendJSON(map[string]any{
+				"type": "room_unsubscribed",
+				"data": map[string]any{
+					"room_id": roomID,
+				},
+			})
+		}
 	case "frame_input":
 		if h.gameManager != nil && client.userID > 0 {
 			var inputMsg struct {
@@ -127,4 +175,19 @@ func (h *Hub) HandleMessage(client *Client, message []byte) {
 	default:
 		h.Broadcast(message)
 	}
+}
+
+func (h *Hub) canSubscribeRoom(userID, roomID int64) bool {
+	playerIDs, err := db.GetRoomService().GetRoomPlayerIDs(context.Background(), roomID)
+	if err != nil {
+		return false
+	}
+
+	for _, playerID := range playerIDs {
+		if playerID == userID {
+			return true
+		}
+	}
+
+	return false
 }

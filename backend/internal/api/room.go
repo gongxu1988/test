@@ -145,71 +145,86 @@ func HandleListRooms(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(responses)
 }
 
-func HandleJoinRoom(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
+func HandleJoinRoom(hub *ws.Hub) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
 
-	roomID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(ErrorResponse{Error: "invalid room id"})
-		return
-	}
+		roomID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(ErrorResponse{Error: "invalid room id"})
+			return
+		}
 
-	playerID, ok := getUserID(r)
-	if !ok {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusUnauthorized)
-		json.NewEncoder(w).Encode(ErrorResponse{Error: "missing auth context"})
-		return
-	}
-	err = db.GetRoomService().JoinRoom(r.Context(), roomID, playerID)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusConflict)
-		json.NewEncoder(w).Encode(ErrorResponse{Error: err.Error()})
-		return
-	}
+		playerID, ok := getUserID(r)
+		if !ok {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusUnauthorized)
+			json.NewEncoder(w).Encode(ErrorResponse{Error: "missing auth context"})
+			return
+		}
 
-	room, _ := db.GetRoomService().GetRoom(r.Context(), roomID)
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(toRoomResponse(room))
+		err = db.GetRoomService().JoinRoom(r.Context(), roomID, playerID)
+		if err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusConflict)
+			json.NewEncoder(w).Encode(ErrorResponse{Error: err.Error()})
+			return
+		}
+
+		room, _ := db.GetRoomService().GetRoom(r.Context(), roomID)
+		hub.GetBroadcaster().BroadcastPlayerJoined(roomID, playerID, room.CurrentPlayers)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(toRoomResponse(room))
+	}
 }
 
-func HandleLeaveRoom(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
+func HandleLeaveRoom(hub *ws.Hub) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
 
-	roomID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(ErrorResponse{Error: "invalid room id"})
-		return
-	}
+		roomID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(ErrorResponse{Error: "invalid room id"})
+			return
+		}
 
-	playerID, ok := getUserID(r)
-	if !ok {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusUnauthorized)
-		json.NewEncoder(w).Encode(ErrorResponse{Error: "missing auth context"})
-		return
-	}
-	err = db.GetRoomService().LeaveRoom(r.Context(), roomID, playerID)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(ErrorResponse{Error: err.Error()})
-		return
-	}
+		playerID, ok := getUserID(r)
+		if !ok {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusUnauthorized)
+			json.NewEncoder(w).Encode(ErrorResponse{Error: "missing auth context"})
+			return
+		}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+		err = db.GetRoomService().LeaveRoom(r.Context(), roomID, playerID)
+		if err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusInternalServerError)
+			json.NewEncoder(w).Encode(ErrorResponse{Error: err.Error()})
+			return
+		}
+
+		room, roomErr := db.GetRoomService().GetRoom(r.Context(), roomID)
+		if roomErr == nil {
+			hub.GetBroadcaster().BroadcastPlayerLeft(roomID, playerID, room.CurrentPlayers)
+			if room.Status == models.RoomStatusFinished {
+				hub.GetBroadcaster().BroadcastRoomClosed(roomID)
+			}
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+	}
 }
 
 func HandleStartGame(hub *ws.Hub) http.HandlerFunc {
